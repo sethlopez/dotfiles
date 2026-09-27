@@ -15,5 +15,5 @@ window-step-resize = true
 macos-titlebar-style = transparent
 
 # appearance
-theme = Adventure
+theme = jb-dark
 font-family = JetBrainsMono Nerd Font Mono
