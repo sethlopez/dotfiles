@@ -56,30 +56,17 @@ return {
                 })
 
                 local client = vim.lsp.get_client_by_id(event.data.client_id)
-                -- Set up highlighting on cursor dwell.
+                -- Jump between references. snacks.words highlights them. These replace the
+                -- section motions only in buffers whose server supports highlights.
                 local isHighlightSupported = client
                     and client:supports_method(vim.lsp.protocol.Methods.textDocument_documentHighlight, event.buf)
                 if isHighlightSupported then
-                    local highlight_augroup = vim.api.nvim_create_augroup("sethlopez-lsp-highlight", { clear = false })
-                    vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
-                        buffer = event.buf,
-                        group = highlight_augroup,
-                        callback = vim.lsp.buf.document_highlight,
-                    })
-
-                    vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
-                        buffer = event.buf,
-                        group = highlight_augroup,
-                        callback = vim.lsp.buf.clear_references,
-                    })
-
-                    vim.api.nvim_create_autocmd("LspDetach", {
-                        group = vim.api.nvim_create_augroup("sethlopez-lsp-detach", { clear = true }),
-                        callback = function(event2)
-                            vim.lsp.util.buf_clear_references(event2.buf)
-                            vim.api.nvim_clear_autocmds({ group = "sethlopez-lsp-highlight", buffer = event2.buf })
-                        end,
-                    })
+                    map("n", "]]", function()
+                        Snacks.words.jump(vim.v.count1)
+                    end, "Next Reference")
+                    map("n", "[[", function()
+                        Snacks.words.jump(-vim.v.count1)
+                    end, "Prev Reference")
                 end
 
                 -- Set up inlay hints.

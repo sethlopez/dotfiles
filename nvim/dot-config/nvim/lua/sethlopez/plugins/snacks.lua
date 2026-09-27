@@ -165,6 +165,7 @@ return {
                 wo = { winhighlight = "" },
             },
         },
+        words = { enabled = true },
     },
     keys = {
         {
