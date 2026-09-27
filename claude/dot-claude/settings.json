@@ -23,8 +23,10 @@
       "effortLevel": "medium"
     }
   },
+  "skipWorkflowUsageWarning": true,
   "theme": "dark-daltonized",
   "verbose": false,
   "inputNeededNotifEnabled": true,
-  "agentPushNotifEnabled": true
+  "agentPushNotifEnabled": true,
+  "remoteControlAtStartup": true
 }

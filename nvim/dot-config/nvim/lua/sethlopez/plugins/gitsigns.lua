@@ -1,5 +1,6 @@
 return {
     "lewis6991/gitsigns.nvim",
+    event = { "BufReadPre", "BufNewFile" },
     opts = {},
     keys = {
         {
@@ -7,8 +8,7 @@ return {
             function()
                 require("gitsigns").toggle_current_line_blame()
             end,
-            desc = "[T]oggle Current Line [B]lame",
-            buffer = true,
+            desc = "Toggle Current Line [B]lame",
         },
     },
 }

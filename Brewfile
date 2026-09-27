@@ -10,6 +10,7 @@ brew 'sendmidi'
 brew 'shellcheck'
 brew 'sqlite'
 brew 'tree'
+brew 'tree-sitter-cli'
 brew 'zellij'
 
 cask '1password'

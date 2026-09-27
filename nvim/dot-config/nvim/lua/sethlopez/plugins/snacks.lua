@@ -156,8 +156,8 @@ return {
                 },
             },
         },
+        terminal = { enabled = true },
     },
-    terminal = { enabled = true },
     keys = {
         {
             "<leader><space>",
@@ -203,7 +203,7 @@ return {
         {
             "<leader>t",
             function()
-                Snacks.terminal.toggle("zsh")
+                Snacks.terminal.toggle()
             end,
             desc = "Open Floating [T]erminal",
         },
@@ -353,7 +353,7 @@ return {
             function()
                 Snacks.picker.qflist({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[S]earch [Q]iuckfix List",
+            desc = "[S]earch [Q]uickfix List",
         },
         {
             "<leader>sr",

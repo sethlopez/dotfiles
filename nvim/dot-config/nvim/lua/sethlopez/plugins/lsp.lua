@@ -3,11 +3,12 @@
 return {
     -- https://github.com/neovim/nvim-lspconfig
     "neovim/nvim-lspconfig",
+    event = { "BufReadPre", "BufNewFile" },
     dependencies = {
         -- https://github.com/mason-org/mason.nvim
-        { "williamboman/mason.nvim", opts = {} },
-        -- https://github.com/williamboman/mason-lspconfig.nvim
-        "williamboman/mason-lspconfig.nvim",
+        { "mason-org/mason.nvim", opts = {} },
+        -- https://github.com/mason-org/mason-lspconfig.nvim
+        "mason-org/mason-lspconfig.nvim",
         -- https://github.com/WhoIsSethDaniel/mason-tool-installer.nvim
         "WhoIsSethDaniel/mason-tool-installer.nvim",
         -- https://github.com/j-hui/fidget.nvim
@@ -52,7 +53,6 @@ return {
                 require("which-key").add({
                     { "<leader>l", group = "[L]SP" },
                     { "<leader>lg", group = "[L]SP [G]oto" },
-                    { "<leader>lt", group = "[L]SP [T]oggle" },
                 })
 
                 local client = vim.lsp.get_client_by_id(event.data.client_id)
@@ -76,7 +76,7 @@ return {
                     vim.api.nvim_create_autocmd("LspDetach", {
                         group = vim.api.nvim_create_augroup("sethlopez-lsp-detach", { clear = true }),
                         callback = function(event2)
-                            vim.lsp.buf.clear_references()
+                            vim.lsp.util.buf_clear_references(event2.buf)
                             vim.api.nvim_clear_autocmds({ group = "sethlopez-lsp-highlight", buffer = event2.buf })
                         end,
                     })
@@ -86,6 +86,7 @@ return {
                 local isInlayHintsSupported = client
                     and client:supports_method(vim.lsp.protocol.Methods.textDocument_inlayHint, event.buf)
                 if isInlayHintsSupported then
+                    require("which-key").add({ { "<leader>lt", group = "[L]SP [T]oggle" } })
                     map("n", "<leader>lth", function()
                         vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf }))
                     end, "[L]SP [T]oggle Inlay [H]ints")
@@ -110,15 +111,6 @@ return {
             virtual_text = {
                 source = "if_many",
                 spacing = 2,
-                format = function(diagnostic)
-                    local diagnostic_message = {
-                        [vim.diagnostic.severity.ERROR] = diagnostic.message,
-                        [vim.diagnostic.severity.WARN] = diagnostic.message,
-                        [vim.diagnostic.severity.INFO] = diagnostic.message,
-                        [vim.diagnostic.severity.HINT] = diagnostic.message,
-                    }
-                    return diagnostic_message[diagnostic.severity]
-                end,
             },
         })
 
@@ -128,6 +120,7 @@ return {
                 filetypes = { "markdown" },
             },
             just = {},
+            kotlin_lsp = {},
             lua_ls = {},
             marksman = {},
             rust_analyzer = {},
@@ -140,21 +133,33 @@ return {
         })
 
         require("mason-tool-installer").setup({ ensure_installed = ensure_installed })
+        -- mason-tool-installer checks on VimEnter, which has passed when this
+        -- plugin loads after startup.
+        if vim.v.vim_did_enter == 1 then
+            require("mason-tool-installer").run_on_start()
+        end
 
-        -- Get
-        local capabilities = require("blink.cmp").get_lsp_capabilities()
+        -- Override the nvim-lspconfig defaults. blink.cmp sets the completion
+        -- capabilities for every server when it loads.
+        for server_name, server in pairs(servers) do
+            if next(server) ~= nil then
+                vim.lsp.config(server_name, server)
+            end
+        end
+
+        -- Enable every installed server. The stylua language server fails to
+        -- start; conform.nvim runs stylua instead.
+        local exclude = { "stylua" }
+        -- These servers error on every buffer when their toolchain is missing.
+        local toolchains = { gopls = "go", rust_analyzer = "rustc" }
+        for server_name, command in pairs(toolchains) do
+            if vim.fn.executable(command) == 0 then
+                table.insert(exclude, server_name)
+            end
+        end
         require("mason-lspconfig").setup({
-            ensure_installed = {},
-            automatic_installation = false,
-            handlers = {
-                function(server_name)
-                    local server = servers[server_name] or {}
-                    -- This handles overriding only values explicitly passed
-                    -- by the server configuration above. Useful when disabling
-                    -- certain features of an LSP (for example, turning off formatting for ts_ls)
-                    server.capabilities = vim.tbl_deep_extend("force", {}, capabilities, server.capabilities or {})
-                    require("lspconfig")[server_name].setup(server)
-                end,
+            automatic_enable = {
+                exclude = exclude,
             },
         })
     end,

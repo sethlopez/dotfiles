@@ -2,21 +2,22 @@
 return {
     "folke/todo-comments.nvim",
     dependencies = { "nvim-lua/plenary.nvim" },
+    event = { "BufReadPost", "BufNewFile" },
     opts = {},
     keys = {
         {
-            "[t",
+            "[o",
             function()
                 require("todo-comments").jump_prev()
             end,
-            desc = "[[] Previous [T]odo Comment",
+            desc = "Previous T[o]do Comment",
         },
         {
-            "]t",
+            "]o",
             function()
                 require("todo-comments").jump_next()
             end,
-            desc = "[]] Next [T]odo Comment",
+            desc = "Next T[o]do Comment",
         },
         {
             "<leader>st",

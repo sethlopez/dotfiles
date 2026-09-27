@@ -1,6 +1,8 @@
 return {
     "nvim-lualine/lualine.nvim",
+    event = "VeryLazy",
     dependencies = {
+        "folke/tokyonight.nvim",
         "nvim-tree/nvim-web-devicons",
     },
     config = function()
@@ -18,7 +20,19 @@ return {
                 -- ignore_focus = { "help" },
                 section_separators = "",
                 refresh = {
-                    statusline = 50,
+                    events = {
+                        "WinEnter",
+                        "BufEnter",
+                        "BufWritePost",
+                        "SessionLoadPost",
+                        "FileChangedShellPost",
+                        "VimResized",
+                        "Filetype",
+                        "CursorMoved",
+                        "CursorMovedI",
+                        "ModeChanged",
+                        "DiagnosticChanged",
+                    },
                 },
                 theme = "tokyonight",
             },

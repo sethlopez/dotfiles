@@ -1,10 +1,7 @@
 return {
     "saghen/blink.cmp",
-    event = "VimEnter",
+    event = { "InsertEnter", "CmdlineEnter" },
     version = "1.*",
-    dependencies = {
-        "folke/lazydev.nvim",
-    },
     opts = {
         keymap = {
             preset = "default",
@@ -15,7 +12,6 @@ return {
         completion = {
             documentation = {
                 auto_show = false,
-                auto_show_delay_ms = 500,
             },
         },
         sources = {
