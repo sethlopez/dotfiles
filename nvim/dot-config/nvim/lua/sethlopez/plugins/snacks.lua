@@ -156,7 +156,13 @@ return {
                 },
             },
         },
-        terminal = { enabled = true },
+        terminal = {
+            enabled = true,
+            win = {
+                -- Use the editor's highlights so the terminal split matches its background.
+                wo = { winhighlight = "" },
+            },
+        },
     },
     keys = {
         {

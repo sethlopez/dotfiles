@@ -2,11 +2,29 @@ return {
     "nvim-lualine/lualine.nvim",
     event = "VeryLazy",
     dependencies = {
-        "folke/tokyonight.nvim",
+        "nickkadutskyi/jb.nvim",
         "nvim-tree/nvim-web-devicons",
     },
     config = function()
-        local colors = require("tokyonight.colors").setup({ style = "night" })
+        -- jb colors section a by project and section z by mode. This statusline shows
+        -- the mode in a and the branch in z, so swap them.
+        local theme = vim.deepcopy(require("lualine.themes.jb"))
+        for _, mode in pairs(theme) do
+            mode.a, mode.z = mode.z, mode.a
+        end
+
+        -- A diagnostic-colored block with dark text. lualine rejects integer colors, and
+        -- Normal has no background when jb is transparent.
+        local function block(group)
+            return function()
+                local hl = vim.api.nvim_get_hl(0, { name = group, link = false })
+                local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+                return {
+                    bg = hl.fg and string.format("#%06x", hl.fg),
+                    fg = string.format("#%06x", normal.bg or 0),
+                }
+            end
+        end
 
         require("lualine").setup({
             options = {
@@ -34,7 +52,7 @@ return {
                         "DiagnosticChanged",
                     },
                 },
-                theme = "tokyonight",
+                theme = theme,
             },
             sections = {
                 lualine_a = { "mode" },
@@ -74,10 +92,10 @@ return {
                     {
                         "diagnostics",
                         diagnostics_color = {
-                            hint = { bg = colors.green, fg = colors.black },
-                            info = { bg = colors.blue, fg = colors.black },
-                            warn = { bg = colors.orange, fg = colors.black },
-                            error = { bg = colors.red, fg = colors.black },
+                            hint = block("DiagnosticHint"),
+                            info = block("DiagnosticInfo"),
+                            warn = block("DiagnosticWarn"),
+                            error = block("DiagnosticError"),
                         },
                         sections = { "hint", "info", "warn", "error" },
                         symbols = {
