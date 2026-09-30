@@ -50,11 +50,6 @@ return {
                     require("snacks").picker.lsp_workspace_symbols({ layout = { preset = "sethlopez-default" } })
                 end, "[S]earch Workspace [S]ymbols")
 
-                require("which-key").add({
-                    { "<leader>l", group = "[L]SP" },
-                    { "<leader>lg", group = "[L]SP [G]oto" },
-                })
-
                 local client = vim.lsp.get_client_by_id(event.data.client_id)
                 -- Jump between references. snacks.words highlights them. These replace the
                 -- section motions only in buffers whose server supports highlights.
@@ -73,7 +68,6 @@ return {
                 local isInlayHintsSupported = client
                     and client:supports_method(vim.lsp.protocol.Methods.textDocument_inlayHint, event.buf)
                 if isInlayHintsSupported then
-                    require("which-key").add({ { "<leader>lt", group = "[L]SP [T]oggle" } })
                     map("n", "<leader>lth", function()
                         vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf }))
                     end, "[L]SP [T]oggle Inlay [H]ints")
