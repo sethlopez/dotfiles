@@ -4,7 +4,11 @@ return {
     event = "VeryLazy",
     config = function()
         -- https://github.com/echasnovski/mini.nvim/blob/main/readmes/mini-ai.md
-        require("mini.ai").setup({ n_lines = 500 })
+        require("mini.ai").setup({
+            n_lines = 500,
+            -- Keep an/in free for Neovim's built-in treesitter selection.
+            mappings = { around_next = "aN", inside_next = "iN" },
+        })
 
         -- https://github.com/echasnovski/mini.nvim/blob/main/readmes/mini-pairs.md
         require("mini.pairs").setup({
