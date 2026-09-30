@@ -1,5 +1,7 @@
 return {
     "saghen/blink.cmp",
+    -- lspconfig also loads blink as a dependency when a file opens. These events cover
+    -- the command line before any file is open.
     event = { "InsertEnter", "CmdlineEnter" },
     version = "1.*",
     opts = {
@@ -15,7 +17,7 @@ return {
             },
         },
         sources = {
-            default = { "lsp", "path", "snippets", "lazydev" },
+            default = { "lsp", "path", "lazydev" },
             providers = {
                 lazydev = {
                     module = "lazydev.integrations.blink",
