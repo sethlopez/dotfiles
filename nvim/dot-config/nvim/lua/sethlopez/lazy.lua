@@ -30,4 +30,6 @@ require("lazy").setup({
     install = { colorscheme = { "jb" } },
     -- automatically check for plugin updates
     checker = { enabled = true, notify = false },
+    -- No plugin needs luarocks.
+    rocks = { enabled = false },
 })
