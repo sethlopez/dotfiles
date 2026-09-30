@@ -10,18 +10,24 @@ return {
         -- Building parsers needs the tree-sitter CLI and a C compiler.
         local can_install = vim.fn.executable("tree-sitter") == 1 and vim.fn.executable("cc") == 1
         if can_install then
+            -- comment and regex are only injected into other languages, so the
+            -- FileType autocmd below never installs them.
             ts.install({
                 "bash",
                 "c",
+                "comment",
                 "diff",
+                "git_rebase",
                 "html",
                 "lua",
                 "luadoc",
                 "markdown",
                 "markdown_inline",
                 "query",
+                "regex",
                 "vim",
                 "vimdoc",
+                "zig",
             })
         end
 
