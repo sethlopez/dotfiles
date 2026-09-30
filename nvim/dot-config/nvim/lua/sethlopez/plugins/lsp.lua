@@ -132,7 +132,7 @@ return {
         -- start; conform.nvim runs stylua instead.
         local exclude = { "stylua" }
         -- These servers error on every buffer when their toolchain is missing.
-        local toolchains = { gopls = "go", rust_analyzer = "rustc" }
+        local toolchains = { rust_analyzer = "rustc" }
         for server_name, command in pairs(toolchains) do
             if vim.fn.executable(command) == 0 then
                 table.insert(exclude, server_name)
