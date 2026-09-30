@@ -27,7 +27,17 @@ return {
         },
         formatters = {
             shfmt = {
-                prepend_args = { "-i", "2" },
+                -- Resolve symlinks (such as ~/bin/dot) so shfmt finds the repository's
+                -- .editorconfig.
+                args = function(_, ctx)
+                    local real = vim.uv.fs_realpath(ctx.filename) or ctx.filename
+                    local args = { "-filename", real }
+                    local editorconfig = vim.fs.find(".editorconfig", { path = vim.fs.dirname(real), upward = true })[1]
+                    if not editorconfig and vim.bo[ctx.buf].expandtab then
+                        vim.list_extend(args, { "-i", ctx.shiftwidth })
+                    end
+                    return args
+                end,
             },
         },
     },
