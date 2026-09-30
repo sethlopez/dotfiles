@@ -98,7 +98,7 @@ return {
         -- Set up mason to install language servers.
         local servers = {
             harper_ls = {
-                filetypes = { "markdown" },
+                filetypes = { "markdown", "gitcommit" },
             },
             just = {},
             kotlin_lsp = {},
