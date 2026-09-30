@@ -224,8 +224,8 @@ normalize_path() {
     # shellcheck disable=SC2206
     for component in ${path}; do
         case "${component}" in
-            ''|.) continue ;;
-            ..) [[ ${#parts[@]} -gt 0 ]] && unset "parts[$(( ${#parts[@]} - 1 ))]" ;;
+            '' | .) continue ;;
+            ..) [[ ${#parts[@]} -gt 0 ]] && unset "parts[$((${#parts[@]} - 1))]" ;;
             *) parts+=("${component}") ;;
         esac
     done
@@ -253,13 +253,13 @@ relative_path() {
 
     while [[ ${common} -lt ${#from_parts[@]} && ${common} -lt ${#to_parts[@]} ]]; do
         [[ "${from_parts[common]}" == "${to_parts[common]}" ]] || break
-        common=$(( common + 1 ))
+        common=$((common + 1))
     done
 
-    for (( i = common; i < ${#from_parts[@]}; i++ )); do
+    for ((i = common; i < ${#from_parts[@]}; i++)); do
         out="${out}../"
     done
-    for (( i = common; i < ${#to_parts[@]}; i++ )); do
+    for ((i = common; i < ${#to_parts[@]}; i++)); do
         out="${out}${to_parts[i]}/"
     done
 
@@ -275,7 +275,10 @@ target_path_for() {
 
     case "${rel}" in
         */*) rel="${rel#*/}" ;;
-        *)   TARGET_PATH="${TARGET}"; return 0 ;;
+        *)
+            TARGET_PATH="${TARGET}"
+            return 0
+            ;;
     esac
 
     # shellcheck disable=SC2206
@@ -452,7 +455,7 @@ plan_contents() {
 
 is_planned_link() {
     local candidate="$1" i
-    for (( i = 0; i < ${#PLAN_LINKS[@]}; i++ )); do
+    for ((i = 0; i < ${#PLAN_LINKS[@]}; i++)); do
         [[ "${PLAN_LINKS[i]}" == "${candidate}" ]] && return 0
     done
     return 1
@@ -522,12 +525,12 @@ apply_plan() {
 
     for link in ${PLAN_REMOVE[@]+"${PLAN_REMOVE[@]}"}; do
         run_command rm -f "${link}"
-        removed=$(( removed + 1 ))
+        removed=$((removed + 1))
     done
 
-    for (( i = 0; i < ${#PLAN_LINKS[@]}; i++ )); do
+    for ((i = 0; i < ${#PLAN_LINKS[@]}; i++)); do
         case "${PLAN_ACTIONS[i]}" in
-            create|replace) ;;
+            create | replace) ;;
             *) continue ;;
         esac
         link="${PLAN_LINKS[i]}"
@@ -535,7 +538,7 @@ apply_plan() {
         # -f replaces a link of ours, -n stops a link to a directory from being
         # followed and the new link created inside it.
         run_command ln -sfn "${RELATIVE_PATH}" "${link}"
-        linked=$(( linked + 1 ))
+        linked=$((linked + 1))
     done
 
     log_debug "Linked ${linked} file(s), removed ${removed} stale link(s)"
@@ -548,18 +551,18 @@ remove_plan() {
 
     # Ownership is read from the link itself, so a real file or a foreign
     # symlink at a planned path is left alone.
-    for (( i = 0; i < ${#PLAN_LINKS[@]}; i++ )); do
+    for ((i = 0; i < ${#PLAN_LINKS[@]}; i++)); do
         link="${PLAN_LINKS[i]}"
         link_owner "${link}"
         [[ -n "${LINK_OWNER}" ]] || continue
         is_selected "${LINK_OWNER}" || continue
         run_command rm -f "${link}"
-        removed=$(( removed + 1 ))
+        removed=$((removed + 1))
     done
 
     for link in ${PLAN_REMOVE[@]+"${PLAN_REMOVE[@]}"}; do
         run_command rm -f "${link}"
-        removed=$(( removed + 1 ))
+        removed=$((removed + 1))
     done
 
     log_debug "Removed ${removed} link(s)"
@@ -586,7 +589,7 @@ prune_empty_dirs() {
 
 report_problem() {
     log_warning "$*"
-    PROBLEMS=$(( PROBLEMS + 1 ))
+    PROBLEMS=$((PROBLEMS + 1))
     return 0
 }
 
@@ -732,7 +735,7 @@ cmd_doctor() {
         report_problem "${conflict}"
     done
 
-    for (( i = 0; i < ${#PLAN_LINKS[@]}; i++ )); do
+    for ((i = 0; i < ${#PLAN_LINKS[@]}; i++)); do
         case "${PLAN_ACTIONS[i]}" in
             create) report_problem "${PLAN_LINKS[i]}: not installed" ;;
             replace) report_problem "${PLAN_LINKS[i]}: symlink points at the wrong file" ;;
@@ -777,22 +780,22 @@ parse_arguments() {
                 DRY_RUN=1
                 shift
                 ;;
-            -f|--force)
+            -f | --force)
                 SEEN_FLAGS="${SEEN_FLAGS} force"
                 FORCE=1
                 shift
                 ;;
-            -q|--quiet)
+            -q | --quiet)
                 SEEN_FLAGS="${SEEN_FLAGS} quiet"
                 QUIET=1
                 shift
                 ;;
-            -v|--verbose)
+            -v | --verbose)
                 SEEN_FLAGS="${SEEN_FLAGS} verbose"
                 VERBOSE=1
                 shift
                 ;;
-            -h|--help)
+            -h | --help)
                 usage
                 exit 0
                 ;;
@@ -849,11 +852,11 @@ main() {
     fi
 
     case "${COMMAND}" in
-        install)     cmd_install ;;
-        uninstall)   cmd_uninstall ;;
-        upgrade)     cmd_upgrade ;;
+        install) cmd_install ;;
+        uninstall) cmd_uninstall ;;
+        upgrade) cmd_upgrade ;;
         macos-setup) cmd_macos_setup ;;
-        doctor)      cmd_doctor ;;
+        doctor) cmd_doctor ;;
         *)
             log_error "Unknown command: '${COMMAND}'"
             usage

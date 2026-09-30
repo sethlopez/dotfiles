@@ -25,7 +25,7 @@ fi
 # A clone is preferred: 'dot upgrade' pulls, and changes made here can be
 # committed. The tarball is the fallback for a machine without git, and
 # 'dot upgrade' converts that tree into a checkout later.
-if command -v "git" > /dev/null 2>&1; then
+if command -v "git" >/dev/null 2>&1; then
     echo "Cloning dotfiles..."
     test -d "$TARGET" && rm -rf "$TARGET"
     git clone --branch "$BRANCH" "$REPOSITORY" "$TARGET"
@@ -33,7 +33,7 @@ if command -v "git" > /dev/null 2>&1; then
     exit 0
 fi
 
-if ! command -v "curl" > /dev/null 2>&1; then
+if ! command -v "curl" >/dev/null 2>&1; then
     echo "Error: Unable to download dotfiles. Missing 'git' and 'curl' commands." >&2
     exit 1
 fi

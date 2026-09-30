@@ -38,7 +38,11 @@ if [[ $MACOS_PREFS_REPLY == [yY]* ]]; then
     echo "The administrator password is required to change some settings."
     sudo -v
     # keep sudo going until this script has finished
-    while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
+    while true; do
+        sudo -n true
+        sleep 60
+        kill -0 "$$" || exit
+    done 2>/dev/null &
 
     # close system preference panes to prevent overriding changes
     _print "Closing System Preferences panes to prevent overriding changes..."
@@ -453,11 +457,11 @@ if [[ $MACOS_PREFS_REPLY == [yY]* ]]; then
     _print_result
     # make sure indexing is enabled for the main volume
     _print "Changing Spotlight indexing order and disabling some search results [3/4]..."
-    sudo mdutil -i on / > /dev/null
+    sudo mdutil -i on / >/dev/null
     _print_result
     # rebuild the index from scratch
     _print "Changing Spotlight indexing order and disabling some search results [4/4]..."
-    sudo mdutil -E / > /dev/null
+    sudo mdutil -E / >/dev/null
     _print_result
 
     # ACTIVITY MONITOR
@@ -504,11 +508,11 @@ if [[ $MACOS_PREFS_REPLY == [yY]* ]]; then
     _print_result
 
     for app in \
-    "Activity Monitor" \
-    "cfprefsd" \
-    "Dock" \
-    "Finder" \
-    "SystemUIServer"; do
+        "Activity Monitor" \
+        "cfprefsd" \
+        "Dock" \
+        "Finder" \
+        "SystemUIServer"; do
         killall "${app}" &>/dev/null
     done
 
@@ -523,7 +527,7 @@ if [[ $XCODE_CLI_TOOLS_REPLY == [yY]* ]]; then
 fi
 
 # if homebrew isn't available, ask the user if they want to install it
-if ! command -v brew > /dev/null 2>&1; then
+if ! command -v brew >/dev/null 2>&1; then
     _print "Install Homebrew? (y/N)"
     read -re -n 1 -t 15 HOMEBREW_REPLY
     # install if the user replied y/Y or accepted the default (empty response)
@@ -535,7 +539,7 @@ if ! command -v brew > /dev/null 2>&1; then
 fi
 
 # if homebrew is available, ask the user if they want to install from the Brewfile
-if command -v brew > /dev/null 2>&1; then
+if command -v brew >/dev/null 2>&1; then
     _print "Install/Upgrade applications in Brewfile via Homebrew? (y/N)"
     read -re -n 1 -t 15 BREWFILE_REPLY
     # install if the user replied y/Y or accepted the default (empty response)
