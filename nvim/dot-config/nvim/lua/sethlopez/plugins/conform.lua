@@ -9,7 +9,8 @@ return {
             function()
                 require("conform").format({ async = true, lsp_format = "fallback" })
             end,
-            desc = "[F]ormat buffer",
+            mode = { "n", "x" },
+            desc = "[F]ormat Buffer or Selection",
         },
     },
     opts = {
