@@ -1,16 +1,16 @@
--- https://github.com/echasnovski/mini.nvim
+-- https://github.com/nvim-mini/mini.nvim
 return {
-    "echasnovski/mini.nvim",
+    "nvim-mini/mini.nvim",
     event = "VeryLazy",
     config = function()
-        -- https://github.com/echasnovski/mini.nvim/blob/main/readmes/mini-ai.md
+        -- https://github.com/nvim-mini/mini.nvim/blob/main/readmes/mini-ai.md
         require("mini.ai").setup({
             n_lines = 500,
             -- Keep an/in free for Neovim's built-in treesitter selection.
             mappings = { around_next = "aN", inside_next = "iN" },
         })
 
-        -- https://github.com/echasnovski/mini.nvim/blob/main/readmes/mini-pairs.md
+        -- https://github.com/nvim-mini/mini.nvim/blob/main/readmes/mini-pairs.md
         require("mini.pairs").setup({
             mappings = {
                 -- insert space pairs inside curly braces: {  }
@@ -18,10 +18,10 @@ return {
             },
         })
 
-        -- https://github.com/echasnovski/mini.nvim/blob/main/readmes/mini-splitjoin.md
+        -- https://github.com/nvim-mini/mini.nvim/blob/main/readmes/mini-splitjoin.md
         require("mini.splitjoin").setup()
 
-        -- https://github.com/echasnovski/mini.nvim/blob/main/readmes/mini-surround.md
+        -- https://github.com/nvim-mini/mini.nvim/blob/main/readmes/mini-surround.md
         require("mini.surround").setup({
             mappings = {
                 add = "gsa",
