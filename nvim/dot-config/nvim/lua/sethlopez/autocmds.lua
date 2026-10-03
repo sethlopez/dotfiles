@@ -36,3 +36,14 @@ vim.api.nvim_create_autocmd({ "BufEnter", "TermLeave", "TermClose" }, {
         end
     end,
 })
+
+-- Create missing directories on write. Plugin buffers such as oil:// write through
+-- BufWriteCmd and never reach this event.
+vim.api.nvim_create_autocmd("BufWritePre", {
+    desc = "Create missing parent directories",
+    group = vim.api.nvim_create_augroup("sethlopez-mkdir", { clear = true }),
+    callback = function(event)
+        local file = vim.uv.fs_realpath(event.match) or event.match
+        vim.fn.mkdir(vim.fn.fnamemodify(file, ":p:h"), "p")
+    end,
+})
