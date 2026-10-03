@@ -48,6 +48,10 @@ vim.opt.scrolloff = 10
 -- to unsaved changes.
 vim.opt.confirm = true
 
+-- Save only files and layout in sessions. Help, terminal and empty buffers restore
+-- badly.
+vim.opt.sessionoptions = { "buffers", "curdir", "folds", "tabpages", "winsize" }
+
 -- Highlight yanks.
 vim.api.nvim_create_autocmd("TextYankPost", {
     desc = "Highlight when yanking (copying) text",
