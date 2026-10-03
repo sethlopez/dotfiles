@@ -50,13 +50,21 @@ return {
                         "CursorMovedI",
                         "ModeChanged",
                         "DiagnosticChanged",
+                        "RecordingEnter",
+                        "RecordingLeave",
                     },
                 },
                 theme = theme,
             },
+            extensions = { "lazy", "man", "mason", "quickfix" },
             sections = {
                 lualine_a = { "mode" },
                 lualine_b = {
+                    -- Macro recording. showmode is off, which hides Neovim's own message.
+                    function()
+                        local register = vim.fn.reg_recording()
+                        return register ~= "" and ("@" .. register) or ""
+                    end,
                     {
                         "location",
                         fmt = function(str)
@@ -78,9 +86,17 @@ return {
                 },
                 lualine_x = {
                     "lsp_status",
-                    "encoding",
+                    {
+                        "encoding",
+                        cond = function()
+                            return vim.bo.fileencoding ~= "utf-8"
+                        end,
+                    },
                     {
                         "fileformat",
+                        cond = function()
+                            return vim.bo.fileformat ~= "unix"
+                        end,
                         symbols = {
                             unix = "LF",
                             dos = "CRLF",
@@ -89,6 +105,16 @@ return {
                     },
                 },
                 lualine_y = {
+                    {
+                        "diff",
+                        -- Read gitsigns' counts instead of running git diff.
+                        source = function()
+                            local status = vim.b.gitsigns_status_dict
+                            if status then
+                                return { added = status.added, modified = status.changed, removed = status.removed }
+                            end
+                        end,
+                    },
                     {
                         "diagnostics",
                         diagnostics_color = {
