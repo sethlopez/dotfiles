@@ -47,3 +47,17 @@ vim.api.nvim_create_autocmd("BufWritePre", {
         vim.fn.mkdir(vim.fn.fnamemodify(file, ":p:h"), "p")
     end,
 })
+
+-- Equalize splits when the terminal resizes. :tabdo is not allowed in the command-line
+-- window, so run in each tab's current window instead.
+vim.api.nvim_create_autocmd("VimResized", {
+    desc = "Equalize splits in every tab",
+    group = vim.api.nvim_create_augroup("sethlopez-equalize", { clear = true }),
+    callback = function()
+        for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
+            vim.api.nvim_win_call(vim.api.nvim_tabpage_get_win(tab), function()
+                vim.cmd("wincmd =")
+            end)
+        end
+    end,
+})
