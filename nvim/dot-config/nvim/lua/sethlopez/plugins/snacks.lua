@@ -103,6 +103,17 @@ return {
             enabled = true,
             prompt = "󰍉 ",
             show_empty = true,
+            actions = {
+                -- Add the selected files to Claude Code as @mentions.
+                claude_add = function(picker)
+                    for _, item in ipairs(picker:selected({ fallback = true })) do
+                        local path = Snacks.picker.util.path(item)
+                        if path then
+                            require("claudecode").send_at_mention(path)
+                        end
+                    end
+                end,
+            },
             layout = {
                 cycle = false,
             },
@@ -153,6 +164,7 @@ return {
                         ["J"] = { "preview_scroll_down", mode = { "n" } },
                         ["K"] = { "preview_scroll_up", mode = { "n" } },
                         ["L"] = { "preview_scroll_right", mode = { "n" } },
+                        ["<c-y>"] = { "claude_add", mode = { "i", "n" } },
                     },
                 },
             },

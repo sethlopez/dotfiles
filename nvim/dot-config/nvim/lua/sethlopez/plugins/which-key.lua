@@ -5,6 +5,7 @@ return {
     opts = {
         preset = "classic",
         spec = {
+            { "<leader>a", group = "Claude" },
             { "<leader>c", group = "Code" },
             { "<leader>f", group = "Find", icon = "󰍉" },
             { "<leader>g", group = "Git" },
