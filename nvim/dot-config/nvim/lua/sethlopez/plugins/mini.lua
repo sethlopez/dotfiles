@@ -2,6 +2,11 @@
 return {
     "nvim-mini/mini.nvim",
     event = "VeryLazy",
+    dependencies = {
+        -- Query files only; mini.ai reads them. Needs no setup.
+        -- https://github.com/nvim-treesitter/nvim-treesitter-textobjects/tree/main
+        { "nvim-treesitter/nvim-treesitter-textobjects", branch = "main" },
+    },
     init = function()
         -- Serve plugins that ask for nvim-web-devicons from mini.icons.
         package.preload["nvim-web-devicons"] = function()
@@ -17,8 +22,22 @@ return {
         -- early. Keep the editing modules on VeryLazy anyway.
         local function editing()
             -- https://github.com/nvim-mini/mini.nvim/blob/main/readmes/mini-ai.md
-            require("mini.ai").setup({
+            local ai = require("mini.ai")
+            local extra = require("mini.extra")
+            ai.setup({
                 n_lines = 500,
+                custom_textobjects = {
+                    F = ai.gen_spec.treesitter({ a = "@function.outer", i = "@function.inner" }),
+                    c = ai.gen_spec.treesitter({ a = "@class.outer", i = "@class.inner" }),
+                    o = ai.gen_spec.treesitter({
+                        a = { "@conditional.outer", "@loop.outer" },
+                        i = { "@conditional.inner", "@loop.inner" },
+                    }),
+                    g = extra.gen_ai_spec.buffer(),
+                    i = extra.gen_ai_spec.indent(),
+                    L = extra.gen_ai_spec.line(),
+                    d = extra.gen_ai_spec.number(),
+                },
                 -- Keep an/in free for Neovim's built-in treesitter selection.
                 mappings = { around_next = "aN", inside_next = "iN" },
             })
