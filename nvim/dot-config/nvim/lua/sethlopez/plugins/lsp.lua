@@ -24,23 +24,28 @@ return {
                     vim.keymap.set(mode, keys, func, opts)
                 end
 
-                map("n", "<leader>lr", vim.lsp.buf.rename, "[L]SP [R]ename")
-                map({ "n", "x" }, "<leader>la", vim.lsp.buf.code_action, "[L]SP [A]ction")
-                map("n", "<leader>lgd", function()
-                    require("snacks").picker.lsp_definitions({ layout = { preset = "sethlopez-default" } })
-                end, "[L]SP [G]oto [D]efinition")
-                map("n", "<leader>lgD", function()
-                    require("snacks").picker.lsp_declarations({ layout = { preset = "sethlopez-default" } })
-                end, "[L]SP [G]oto [D]eclaration")
-                map("n", "<leader>lgr", function()
-                    require("snacks").picker.lsp_references({ layout = { preset = "sethlopez-default" } })
-                end, "[L]SP [G]oto [R]eference")
-                map("n", "<leader>lgi", function()
-                    require("snacks").picker.lsp_implementations({ layout = { preset = "sethlopez-default" } })
-                end, "[L]SP [G]oto [I]mplementation")
-                map("n", "<leader>lgy", function()
-                    require("snacks").picker.lsp_type_definitions({ layout = { preset = "sethlopez-default" } })
-                end, "[L]SP [G]oto T[y]pe Definition")
+                local client = vim.lsp.get_client_by_id(event.data.client_id)
+
+                -- Navigation pickers. The gr* and gO keys override Neovim's defaults, and gd/gD
+                -- override the built-in declaration jumps, only where the server supports them.
+                -- grn (rename) and gra (code action) stay built in.
+                local pickers = {
+                    { "gd", "textDocument_definition", "lsp_definitions", "Go to Definition" },
+                    { "gD", "textDocument_declaration", "lsp_declarations", "Go to Declaration" },
+                    { "grr", "textDocument_references", "lsp_references", "References" },
+                    { "gri", "textDocument_implementation", "lsp_implementations", "Implementations" },
+                    { "grt", "textDocument_typeDefinition", "lsp_type_definitions", "Type Definitions" },
+                    { "gO", "textDocument_documentSymbol", "lsp_symbols", "Document Symbols" },
+                }
+                for _, picker in ipairs(pickers) do
+                    local keys, method, source, desc = unpack(picker)
+                    if client and client:supports_method(vim.lsp.protocol.Methods[method], event.buf) then
+                        map("n", keys, function()
+                            require("snacks").picker[source]({ layout = { preset = "sethlopez-default" } })
+                        end, desc)
+                    end
+                end
+
                 map("n", "<leader>ss", function()
                     require("snacks").picker.lsp_symbols({ layout = { preset = "sethlopez-default" } })
                 end, "[S]earch [S]ymbols")
@@ -48,7 +53,6 @@ return {
                     require("snacks").picker.lsp_workspace_symbols({ layout = { preset = "sethlopez-default" } })
                 end, "[S]earch Workspace [S]ymbols")
 
-                local client = vim.lsp.get_client_by_id(event.data.client_id)
                 -- Jump between references. snacks.words highlights them. These replace the
                 -- section motions only in buffers whose server supports highlights.
                 local isHighlightSupported = client
@@ -66,9 +70,9 @@ return {
                 local isInlayHintsSupported = client
                     and client:supports_method(vim.lsp.protocol.Methods.textDocument_inlayHint, event.buf)
                 if isInlayHintsSupported then
-                    map("n", "<leader>lth", function()
+                    map("n", "<leader>uh", function()
                         vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf }))
-                    end, "[L]SP [T]oggle Inlay [H]ints")
+                    end, "Toggle Inlay Hints")
                 end
             end,
         })
