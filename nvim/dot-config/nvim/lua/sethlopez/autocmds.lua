@@ -23,3 +23,16 @@ vim.api.nvim_create_autocmd("BufReadPost", {
         end
     end,
 })
+
+-- Reload files changed outside Neovim. Focus events already check, but programs in a
+-- terminal buffer (such as Claude Code) edit files without a focus change.
+vim.api.nvim_create_autocmd({ "BufEnter", "TermLeave", "TermClose" }, {
+    desc = "Check for files changed outside Neovim",
+    group = vim.api.nvim_create_augroup("sethlopez-checktime", { clear = true }),
+    callback = function()
+        -- :checktime is not allowed in the command-line window.
+        if vim.fn.getcmdwintype() == "" then
+            vim.cmd.checktime()
+        end
+    end,
+})
