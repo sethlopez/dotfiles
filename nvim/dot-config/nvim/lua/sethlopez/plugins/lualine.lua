@@ -3,7 +3,7 @@ return {
     event = "VeryLazy",
     dependencies = {
         "nickkadutskyi/jb.nvim",
-        "nvim-tree/nvim-web-devicons",
+        "nvim-mini/mini.nvim",
     },
     config = function()
         -- jb colors section a by project and section z by mode. This statusline shows
