@@ -5,12 +5,12 @@ return {
     cmd = { "ConformInfo" },
     keys = {
         {
-            "<leader>F",
+            "<leader>cf",
             function()
                 require("conform").format({ async = true, lsp_format = "fallback" })
             end,
             mode = { "n", "x" },
-            desc = "[F]ormat Buffer or Selection",
+            desc = "Format Buffer or Selection",
         },
     },
     opts = {

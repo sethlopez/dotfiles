@@ -5,8 +5,12 @@ return {
     opts = {
         preset = "classic",
         spec = {
-            { "<leader>f", group = "[F]ind", icon = "󰍉" },
-            { "<leader>s", group = "[S]earch", icon = "󰍉" },
+            { "<leader>c", group = "Code" },
+            { "<leader>f", group = "Find", icon = "󰍉" },
+            { "<leader>g", group = "Git" },
+            { "<leader>s", group = "Search", icon = "󰍉" },
+            { "<leader>u", group = "Toggles" },
+            { "<leader>x", group = "Diagnostics and Lists" },
         },
     },
     keys = {

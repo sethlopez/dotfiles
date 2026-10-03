@@ -211,11 +211,11 @@ return {
         },
         -- Terminal
         {
-            "<leader>t",
+            "<leader>ft",
             function()
                 Snacks.terminal.toggle()
             end,
-            desc = "Open Floating [T]erminal",
+            desc = "Toggle Terminal",
         },
         -- Find
         {
@@ -279,18 +279,18 @@ return {
             desc = "[S]earch [C]ommands",
         },
         {
-            "<leader>sd",
+            "<leader>xd",
             function()
                 Snacks.picker.diagnostics({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[S]earch All [D]iagnostics",
+            desc = "Diagnostics",
         },
         {
-            "<leader>sD",
+            "<leader>xD",
             function()
                 Snacks.picker.diagnostics_buffer({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[S]earch Buffer [D]iagnostics",
+            desc = "Buffer Diagnostics",
         },
         {
             "<leader>sh",
