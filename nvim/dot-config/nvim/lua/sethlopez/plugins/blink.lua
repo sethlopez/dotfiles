@@ -25,9 +25,6 @@ return {
                 },
             },
         },
-        fuzzy = {
-            implementation = "lua",
-        },
         signature = {
             enabled = true,
         },
