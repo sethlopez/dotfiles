@@ -48,10 +48,10 @@ return {
 
                 map("n", "<leader>ss", function()
                     require("snacks").picker.lsp_symbols({ layout = { preset = "sethlopez-default" } })
-                end, "[S]earch [S]ymbols")
+                end, "Search Symbols")
                 map("n", "<leader>sS", function()
                     require("snacks").picker.lsp_workspace_symbols({ layout = { preset = "sethlopez-default" } })
-                end, "[S]earch Workspace [S]ymbols")
+                end, "Search Workspace Symbols")
 
                 -- Jump between references. snacks.words highlights them. These replace the
                 -- section motions only in buffers whose server supports highlights.

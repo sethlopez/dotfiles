@@ -207,7 +207,7 @@ return {
             function()
                 Snacks.picker.explorer()
             end,
-            desc = "[E]xplorer",
+            desc = "Explorer",
         },
         -- Terminal
         {
@@ -228,28 +228,28 @@ return {
                     cwd = vim.fn.stdpath("config"),
                 })
             end,
-            desc = "[F]ind [C]onfig File",
+            desc = "Find Config File",
         },
         {
             "<leader>ff",
             function()
                 Snacks.picker.files({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[F]ind [F]ile",
+            desc = "Find File",
         },
         {
             "<leader>fp",
             function()
                 Snacks.picker.projects({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[F]ind [P]roject",
+            desc = "Find Project",
         },
         {
             "<leader>fr",
             function()
                 Snacks.picker.recent({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[F]ind [R]ecent File",
+            desc = "Find Recent File",
         },
         -- Search
         {
@@ -257,14 +257,14 @@ return {
             function()
                 Snacks.picker.registers({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = '[S]earch ["] Registers',
+            desc = "Search Registers",
         },
         {
             "<leader>sb",
             function()
                 Snacks.picker.lines()
             end,
-            desc = "[S]earch [B]uffer",
+            desc = "Search Buffer",
         },
         {
             "<leader>sc",
@@ -276,7 +276,7 @@ return {
                     },
                 })
             end,
-            desc = "[S]earch [C]ommands",
+            desc = "Search Commands",
         },
         {
             "<leader>xd",
@@ -297,14 +297,14 @@ return {
             function()
                 Snacks.picker.help({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[S]earch [H]elp",
+            desc = "Search Help",
         },
         {
             "<leader>sH",
             function()
                 Snacks.picker.highlights({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[S]earch [H]ighlights",
+            desc = "Search Highlights",
         },
         {
             "<leader>sg",
@@ -316,14 +316,14 @@ return {
                     },
                 })
             end,
-            desc = "[S]earch [G]lyphs",
+            desc = "Search Glyphs",
         },
         {
             "<leader>sj",
             function()
                 Snacks.picker.jumps({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[S]earch [J]umps",
+            desc = "Search Jumps",
         },
         {
             "<leader>sk",
@@ -335,49 +335,49 @@ return {
                     },
                 })
             end,
-            desc = "[S]earch [K]eymaps",
+            desc = "Search Keymaps",
         },
         {
             "<leader>sl",
             function()
                 Snacks.picker.loclist({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[S]earch [L]ocation List",
+            desc = "Search Location List",
         },
         {
             "<leader>sm",
             function()
                 Snacks.picker.marks({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[S]earch [M]arks",
+            desc = "Search Marks",
         },
         {
             "<leader>sM",
             function()
                 Snacks.picker.man({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[S]earch [M]an Pages",
+            desc = "Search Man Pages",
         },
         {
             "<leader>sq",
             function()
                 Snacks.picker.qflist({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[S]earch [Q]uickfix List",
+            desc = "Search Quickfix List",
         },
         {
             "<leader>sr",
             function()
                 Snacks.picker.resume()
             end,
-            desc = "[S]earch [R]esume",
+            desc = "Resume Search",
         },
         {
             "<leader>su",
             function()
                 Snacks.picker.undo({ layout = { preset = "sethlopez-default" } })
             end,
-            desc = "[S]earch [U]ndo History",
+            desc = "Search Undo History",
         },
     },
 }
