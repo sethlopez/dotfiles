@@ -172,7 +172,7 @@ return {
         terminal = {
             enabled = true,
             win = {
-                -- Pass every Esc to the terminal program. Leave terminal mode with <C-\><C-n>.
+                -- Pass every Esc to the terminal program. Leave terminal mode with <C-]>.
                 keys = { term_normal = false },
                 -- Use the editor's highlights so the terminal split matches its background.
                 wo = { winhighlight = "" },
