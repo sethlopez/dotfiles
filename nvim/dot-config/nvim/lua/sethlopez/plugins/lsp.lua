@@ -11,8 +11,6 @@ return {
         "mason-org/mason-lspconfig.nvim",
         -- https://github.com/WhoIsSethDaniel/mason-tool-installer.nvim
         "WhoIsSethDaniel/mason-tool-installer.nvim",
-        -- https://github.com/j-hui/fidget.nvim
-        { "j-hui/fidget.nvim", opts = {} },
         -- https://github.com/Saghen/blink.cmp
         "saghen/blink.cmp",
     },
