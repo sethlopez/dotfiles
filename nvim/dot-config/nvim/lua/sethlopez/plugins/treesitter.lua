@@ -55,6 +55,7 @@ return {
                     elseif vim.treesitter.query.get(lang, "indents") then
                         vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
                     end
+                    require("sethlopez.folds").update(buf)
                 end
 
                 if vim.treesitter.language.add(lang) then

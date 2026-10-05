@@ -62,3 +62,7 @@ vim.opt.sessionoptions = { "buffers", "curdir", "folds", "tabpages", "winsize" }
 
 -- Round the borders of floating windows that do not set their own.
 vim.o.winborder = "rounded"
+
+-- Start with folds open, and show folded lines with their highlighting.
+vim.o.foldlevelstart = 99
+vim.o.foldtext = ""

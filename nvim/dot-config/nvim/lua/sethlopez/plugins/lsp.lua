@@ -74,6 +74,16 @@ return {
                         vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf }))
                     end, "Toggle Inlay Hints")
                 end
+
+                require("sethlopez.folds").update(event.buf)
+            end,
+        })
+
+        -- Fall back to treesitter folds when a server stops.
+        vim.api.nvim_create_autocmd("LspDetach", {
+            group = vim.api.nvim_create_augroup("sethlopez-lsp-detach", { clear = true }),
+            callback = function(event)
+                require("sethlopez.folds").update(event.buf, event.data.client_id)
             end,
         })
 
