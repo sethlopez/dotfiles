@@ -51,3 +51,6 @@ vim.opt.confirm = true
 -- Save only files and layout in sessions. Help, terminal and empty buffers restore
 -- badly.
 vim.opt.sessionoptions = { "buffers", "curdir", "folds", "tabpages", "winsize" }
+
+-- Round the borders of floating windows that do not set their own.
+vim.o.winborder = "rounded"
