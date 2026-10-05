@@ -89,7 +89,33 @@ return {
 
         -- Set up diagnostics UI.
         -- See :help vim.diagnostic.Opts
+        local jump_ns = vim.api.nvim_create_namespace("sethlopez-diagnostic-jump")
+        local jump_group = vim.api.nvim_create_augroup("sethlopez-diagnostic-jump", { clear = true })
         vim.diagnostic.config({
+            jump = {
+                -- Show the full message below the line until the cursor moves. A separate
+                -- namespace keeps the server's diagnostics displayed.
+                on_jump = function(diagnostic, bufnr)
+                    if not diagnostic then
+                        return
+                    end
+                    vim.diagnostic.show(jump_ns, bufnr, { diagnostic }, {
+                        virtual_lines = true,
+                        virtual_text = false,
+                        signs = false,
+                        underline = false,
+                    })
+                    vim.api.nvim_clear_autocmds({ group = jump_group })
+                    vim.api.nvim_create_autocmd({ "CursorMoved", "InsertEnter", "BufLeave" }, {
+                        group = jump_group,
+                        buffer = bufnr,
+                        once = true,
+                        callback = function()
+                            vim.diagnostic.hide(jump_ns, bufnr)
+                        end,
+                    })
+                end,
+            },
             severity_sort = true,
             float = { source = "if_many" },
             underline = { severity = vim.diagnostic.severity.ERROR },
