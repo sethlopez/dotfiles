@@ -74,3 +74,6 @@ vim.o.smoothscroll = true
 
 -- Let visual-block selections extend past the end of short lines.
 vim.o.virtualedit = "block"
+
+-- Load .nvim.lua from the startup directory and its parents, once approved with :trust.
+vim.o.exrc = true
