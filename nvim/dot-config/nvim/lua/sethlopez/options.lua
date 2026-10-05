@@ -1,3 +1,11 @@
+-- Hide the command line when unused, and show messages in a float that times out.
+-- ui2 is experimental in Neovim 0.12. Set cmdheight first; ui2 reads it on load.
+vim.o.cmdheight = 0
+require("vim._core.ui2").enable({ msg = { targets = "msg" } })
+
+-- Show pending keys (counts, operators) in the statusline; the command line is hidden.
+vim.o.showcmdloc = "statusline"
+
 -- Enable saving undo history.
 vim.opt.undofile = true
 

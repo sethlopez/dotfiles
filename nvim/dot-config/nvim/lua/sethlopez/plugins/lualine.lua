@@ -85,6 +85,8 @@ return {
                     "filesize",
                 },
                 lualine_x = {
+                    -- Pending keys, from showcmdloc=statusline.
+                    "%S",
                     "lsp_status",
                     {
                         "encoding",
