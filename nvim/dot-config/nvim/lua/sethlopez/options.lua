@@ -66,3 +66,11 @@ vim.o.winborder = "rounded"
 -- Start with folds open, and show folded lines with their highlighting.
 vim.o.foldlevelstart = 99
 vim.o.foldtext = ""
+
+-- Restore the view on jumps, and keep the text in place when a split opens.
+vim.o.jumpoptions = "clean,stack,view"
+vim.o.splitkeep = "screen"
+vim.o.smoothscroll = true
+
+-- Let visual-block selections extend past the end of short lines.
+vim.o.virtualedit = "block"
