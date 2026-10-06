@@ -25,6 +25,8 @@ return {
                         end,
                     })
                     :map("<leader>uf")
+                Snacks.toggle.zen():map("<leader>uz")
+                Snacks.toggle.zoom():map("<leader>uZ")
             end,
         })
     end,
@@ -206,6 +208,42 @@ return {
         words = { enabled = true },
     },
     keys = {
+        {
+            "<leader>.",
+            function()
+                Snacks.scratch()
+            end,
+            desc = "Toggle Scratch Buffer",
+        },
+        {
+            "<leader>S",
+            function()
+                Snacks.scratch.select()
+            end,
+            desc = "Select Scratch Buffer",
+        },
+        {
+            "<leader>bd",
+            function()
+                Snacks.bufdelete()
+            end,
+            desc = "Delete Buffer",
+        },
+        {
+            "<leader>bo",
+            function()
+                Snacks.bufdelete.other()
+            end,
+            desc = "Delete Other Buffers",
+        },
+        {
+            "<leader>go",
+            function()
+                Snacks.gitbrowse()
+            end,
+            mode = { "n", "x" },
+            desc = "Open in Browser",
+        },
         {
             "<leader><space>",
             function()
