@@ -15,6 +15,9 @@ return {
             documentation = {
                 auto_show = false,
             },
+            ghost_text = {
+                enabled = true,
+            },
         },
         sources = {
             default = { "lsp", "path", "lazydev" },
