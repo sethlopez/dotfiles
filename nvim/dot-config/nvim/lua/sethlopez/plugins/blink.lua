@@ -18,6 +18,26 @@ return {
             ghost_text = {
                 enabled = true,
             },
+            menu = {
+                draw = {
+                    treesitter = { "lsp" },
+                },
+            },
+        },
+        cmdline = {
+            keymap = {
+                -- Keep the arrow keys for moving the cursor while the menu is open.
+                ["<Left>"] = false,
+                ["<Right>"] = false,
+            },
+            completion = {
+                menu = {
+                    -- Show the menu for : commands, not for / and ? searches.
+                    auto_show = function(ctx)
+                        return ctx.mode == "cmdwin" or vim.fn.getcmdtype() == ":"
+                    end,
+                },
+            },
         },
         sources = {
             default = { "lsp", "path", "lazydev" },
