@@ -74,5 +74,6 @@ return {
             end,
             desc = "Toggle Line Blame",
         },
+        { "<leader>gd", "<cmd>Gitsigns diff<CR>", desc = "Diff Repository" },
     },
 }
