@@ -12,6 +12,7 @@ return {
             { "<leader>f", group = "Find", icon = "󰍉" },
             { "<leader>g", group = "Git" },
             { "<leader>h", group = "Hunks" },
+            { "<leader>q", group = "Sessions" },
             { "<leader>s", group = "Search", icon = "󰍉" },
             { "<leader>u", group = "Toggles" },
             { "<leader>x", group = "Diagnostics and Lists" },
