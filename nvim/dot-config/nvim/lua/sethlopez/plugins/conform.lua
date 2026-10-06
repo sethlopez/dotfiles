@@ -21,7 +21,7 @@ return {
         {
             "<leader>cf",
             function()
-                require("conform").format({ async = true, lsp_format = "fallback" })
+                require("conform").format({ async = true })
             end,
             mode = { "n", "x" },
             desc = "Format Buffer or Selection",
@@ -30,11 +30,14 @@ return {
     opts = {
         notify_on_error = true,
         notify_no_formatters = true,
+        default_format_opts = {
+            lsp_format = "fallback",
+        },
         format_on_save = function(bufnr)
             if vim.g.disable_autoformat or vim.b[bufnr].disable_autoformat then
                 return
             end
-            return { timeout_ms = 500, lsp_format = "fallback" }
+            return { timeout_ms = 500 }
         end,
         formatters_by_ft = {
             go = { "gofmt" },
