@@ -60,7 +60,7 @@ typeset -U fpath
 # add completions installed via brew to the fpath
 # this repeats what brew shellenv does in ~/.zprofile, because fpath is not
 # exported, so a non-login interactive shell never inherits it
-if command -v brew > /dev/null 2>&1; then
+if command -v brew >/dev/null 2>&1; then
     fpath=("$(brew --prefix)/share/zsh/site-functions" $fpath)
 fi
 
@@ -104,7 +104,7 @@ zle -N edit-command-line
 bindkey -M vicmd '^X^E' edit-command-line
 # enable run-help lookup for the command under the cursor
 autoload -Uz run-help
-unalias run-help 2> /dev/null
+unalias run-help 2>/dev/null
 bindkey -M vicmd 'K' run-help
 
 #==============================================================================#
@@ -142,11 +142,11 @@ test -e "$HOME/.private/aliases" && source "$HOME/.private/aliases"
 
 # load fzf configuration and integration
 source "$HOME/.fzfrc"
-command -v "fzf" > /dev/null 2>&1 && source <(fzf --zsh)
+command -v "fzf" >/dev/null 2>&1 && source <(fzf --zsh)
 
 # load mise integration
 # this adds a chpwd hook, so the environment updates on every directory change
-command -v "mise" > /dev/null 2>&1 && source <(mise activate zsh)
+command -v "mise" >/dev/null 2>&1 && source <(mise activate zsh)
 
 #==============================================================================#
 # prompt                                                                       #
@@ -167,9 +167,9 @@ function _precmd_git_status() {
     test -z "$porcelain" && return
 
     local result
-    echo "$porcelain" | grep -q '^??'      && result="$result%F{red}?%f"
+    echo "$porcelain" | grep -q '^??' && result="$result%F{red}?%f"
     echo "$porcelain" | grep -q '^[MADRC]' && result="$result%F{red}!%f"
-    echo "$porcelain" | grep -q '^.[MD]'   && result="$result%F{red}*%f"
+    echo "$porcelain" | grep -q '^.[MD]' && result="$result%F{red}*%f"
     printf "%s" "$result"
 }
 

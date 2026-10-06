@@ -42,7 +42,7 @@ unset _op_agent_sock
 
 #-- Editor ---------------------------------------------------------------------
 
-if command -v "nvim" > /dev/null 2>&1; then
+if command -v "nvim" >/dev/null 2>&1; then
     export EDITOR=nvim
     export VISUAL=nvim
 else
