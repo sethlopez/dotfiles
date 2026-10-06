@@ -3,6 +3,31 @@ return {
     "folke/snacks.nvim",
     priority = 1000,
     lazy = false,
+    init = function()
+        -- Toggles show their state in which-key.
+        vim.api.nvim_create_autocmd("User", {
+            pattern = "VeryLazy",
+            once = true,
+            callback = function()
+                Snacks.toggle.option("wrap", { name = "Wrap" }):map("<leader>uw")
+                Snacks.toggle.option("spell", { name = "Spelling" }):map("<leader>us")
+                Snacks.toggle.line_number():map("<leader>ul")
+                Snacks.toggle.diagnostics():map("<leader>ud")
+                Snacks.toggle
+                    .new({
+                        id = "format_on_save",
+                        name = "Format on Save",
+                        get = function()
+                            return not vim.g.disable_autoformat
+                        end,
+                        set = function(state)
+                            vim.g.disable_autoformat = not state
+                        end,
+                    })
+                    :map("<leader>uf")
+            end,
+        })
+    end,
     opts = {
         bigfile = { enabled = true },
         dashboard = {

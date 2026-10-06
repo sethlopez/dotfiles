@@ -26,15 +26,6 @@ return {
             mode = { "n", "x" },
             desc = "Format Buffer or Selection",
         },
-        {
-            "<leader>uf",
-            function()
-                vim.g.disable_autoformat = not vim.g.disable_autoformat
-                local state = vim.g.disable_autoformat and "disabled" or "enabled"
-                vim.notify("Format on save " .. state .. " (global)")
-            end,
-            desc = "Toggle Format on Save (Global)",
-        },
     },
     opts = {
         notify_on_error = true,
