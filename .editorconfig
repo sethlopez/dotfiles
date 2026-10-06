@@ -4,3 +4,15 @@ root = true
 indent_style = space
 indent_size = 4
 switch_case_indent = true
+
+[zsh/dot-*]
+indent_style = space
+indent_size = 4
+switch_case_indent = true
+shell_variant = zsh
+
+[shell/dot-{aliases,exports,fzfrc}]
+indent_style = space
+indent_size = 4
+switch_case_indent = true
+shell_variant = posix

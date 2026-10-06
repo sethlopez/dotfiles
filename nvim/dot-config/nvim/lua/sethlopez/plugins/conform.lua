@@ -43,6 +43,7 @@ return {
             go = { "gofmt" },
             lua = { "stylua" },
             sh = { "shfmt" },
+            zsh = { "shfmt" },
         },
         formatters = {
             shfmt = {

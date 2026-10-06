@@ -77,3 +77,19 @@ vim.o.virtualedit = "block"
 
 -- Load .nvim.lua from the startup directory and its parents, once approved with :trust.
 vim.o.exrc = true
+
+-- Detect the shell files in this repository by their dot- names, and the installed
+-- links that Neovim reads as conf. ~/.zshrc and ~/.zprofile are detected already.
+vim.filetype.add({
+    filename = {
+        [".aliases"] = "sh",
+        [".exports"] = "sh",
+        [".fzfrc"] = "sh",
+    },
+    pattern = {
+        [".*/zsh/dot%-z[^/]*"] = "zsh",
+        [".*/shell/dot%-aliases"] = "sh",
+        [".*/shell/dot%-exports"] = "sh",
+        [".*/shell/dot%-fzfrc"] = "sh",
+    },
+})
