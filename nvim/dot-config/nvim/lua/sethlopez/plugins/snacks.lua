@@ -130,6 +130,9 @@ return {
             enabled = true,
             prompt = "󰍉 ",
             show_empty = true,
+            -- Rank recent and nearby files first, and show file names before paths.
+            matcher = { frecency = true, cwd_bonus = true },
+            formatters = { file = { filename_first = true } },
             actions = {
                 -- Add the selected files to Claude Code as @mentions.
                 claude_add = function(picker)
