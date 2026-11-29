@@ -21,6 +21,8 @@ export PATH="$HOME/bin:$PATH"
 export PATH="$HOME/.local/bin:$PATH"
 # add ~/.cargo/bin
 export PATH="$HOME/.cargo/bin:$PATH"
+# add ~/.omlx/bin, where the oMLX app installs the `omlx` command
+export PATH="$HOME/.omlx/bin:$PATH"
 
 #-- Android --------------------------------------------------------------------
 
