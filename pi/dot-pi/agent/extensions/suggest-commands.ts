@@ -232,7 +232,8 @@ export default function (pi: ExtensionAPI) {
 		description:
 			"Queue shell commands for the user. The user runs them in order, and you get the results when the queue ends. " +
 			"An empty list clears the queue. " +
-			"A command has no terminal input, so a password prompt, such as sudo, does not work.",
+			"A command has no terminal input, so a password prompt, such as sudo, does not work. " +
+			"Pipe a secret from an external source, and do not print it.",
 		promptSnippet: "Queue shell commands for the user to run",
 		promptGuidelines: [
 			"Use suggest_commands when the user must run a command, for example a command that only the user may run.",
