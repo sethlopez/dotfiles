@@ -3,7 +3,8 @@
  *
  * Tool: suggest_commands. Keys: alt+i, alt+s, alt+c.
  *
- * suggest_commands puts shell commands in a queue for the user. Each call replaces the queue.
+ * suggest_commands puts shell commands in a queue for the user. Each call replaces the queue, and an
+ * empty list clears it without a turn.
  * A widget above the input box shows the next command. alt+i puts it in the input box as
  * `!command`, alt+s skips it, and alt+c clears the queue. The user runs the command with Enter.
  *
@@ -230,6 +231,7 @@ export default function (pi: ExtensionAPI) {
 		label: "Suggest commands",
 		description:
 			"Queue shell commands for the user. The user runs them in order, and you get the results when the queue ends. " +
+			"An empty list clears the queue. " +
 			"A command has no terminal input, so a password prompt, such as sudo, does not work.",
 		promptSnippet: "Queue shell commands for the user to run",
 		promptGuidelines: [
@@ -241,7 +243,7 @@ export default function (pi: ExtensionAPI) {
 					command: Type.String({ description: "Shell command, without the leading !" }),
 					label: Type.Optional(Type.String({ description: "Short description, a few words" })),
 				}),
-				{ minItems: 1, maxItems: MAX_COMMANDS },
+				{ maxItems: MAX_COMMANDS },
 			),
 		}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
@@ -261,18 +263,24 @@ export default function (pi: ExtensionAPI) {
 			queue = items;
 			inserted = false;
 			updateWidget();
-			const n = items.length;
+			const count = (n: number) => `${n} ${n === 1 ? "command" : "commands"}`;
+			const verb = items.length === 0 ? "Cleared" : "Replaced";
 			return text(
 				[
-					...(replaced > 0 ? [`Replaced ${replaced} commands that did not run.`] : []),
-					...(earlier.length > 0 ? ["Results from the replaced queue:", ...earlier] : []),
-					`Queued ${n} ${n === 1 ? "command" : "commands"}. The user sees them, so do not repeat them. End the turn.`,
+					...(replaced > 0 ? [`${verb} ${count(replaced)} that did not run.`] : []),
+					...(earlier.length > 0 ? ["Results from the earlier queue:", ...earlier] : []),
+					items.length === 0
+						? "The queue is empty."
+						: `Queued ${count(items.length)}. The user sees them, so do not repeat them. End the turn.`,
 				].join("\n"),
 			);
 		},
-		renderCall(args, theme) {
-			let content = theme.fg("toolTitle", theme.bold("Suggested commands"));
+		renderCall(args, theme, context) {
 			const commands = Array.isArray(args.commands) ? args.commands : [];
+			if (commands.length === 0 && context.argsComplete) {
+				return new Text(theme.fg("toolTitle", theme.bold("Cleared suggested commands")), 0, 0);
+			}
+			let content = theme.fg("toolTitle", theme.bold("Suggested commands"));
 			commands.forEach((c, i) => {
 				if (!c?.command) return;
 				const label = c.label ? `  ${theme.fg("muted", c.label)}` : "";
