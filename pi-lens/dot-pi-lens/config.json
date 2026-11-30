@@ -1,0 +1,13 @@
+{
+  "widget": {
+    "position": "aboveEditor",
+    "hideWhenClean": true
+  },
+  "ui": {
+    "compactWidget": true,
+    "compactLspStatus": true
+  },
+  "contextInjection": {
+    "retain": true
+  }
+}
