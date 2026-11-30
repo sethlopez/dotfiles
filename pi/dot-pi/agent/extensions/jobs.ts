@@ -1,23 +1,15 @@
 /**
  * Background jobs.
  *
- * Tools: job_start, job_status, job_kill, job_suggest, and a replacement for the built-in bash tool.
+ * Tools: job_start, job_status, job_kill.
  * Command: /jobs.
  *
  * job_start runs a shell command in the background and returns at once.
  * When the command exits, the extension sends a notice to the session.
  *
- * The bash replacement uses pi's own bash tool and shell backend. When a command runs longer than
- * `jobs.autoBackgroundSeconds` in settings.json (default 30, 0 turns it off), the command becomes a
- * job and the tool returns. A bash call from another tool, such as a codemode script, never moves,
- * because the script needs the real result.
- *
- * The user's `!` and `!!` commands move the same way. A moved `!` job sends its notice to the agent.
- * A moved `!!` job shows its notice to the user only, because `!!` keeps output away from the agent.
- *
- * job_suggest puts `!command` in the user's input box. When the user runs a `!` command after a
- * suggestion, and the command finishes before the move, the extension starts a turn, so the agent
- * reacts to the output.
+ * The user's `!&command` starts a job the same way, and its notice goes to the agent.
+ * `!!&command` shows its notice to the user only, because `!!` keeps output away from the agent.
+ * Other `!` and `!!` commands run normally.
  *
  * Notice delivery:
  * - Agent idle: send after a short delay, so jobs that exit together share one turn.
@@ -32,22 +24,13 @@ import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import {
-	type BashOperations,
-	createBashToolDefinition,
-	createLocalBashOperations,
-	type ExtensionAPI,
-	type ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 const NOTICE_TAIL_LINES = 30;
 const IDLE_DELAY_MS = 250;
 const KILL_GRACE_MS = 5000;
 const TAIL_READ_BYTES = 64 * 1024;
-const DEFAULT_AUTO_BACKGROUND_SECONDS = 30;
-/** Output kept in memory while a bash command runs, so a moved job log starts with it. */
-const PRE_MOVE_BUFFER_BYTES = 2 * 1024 * 1024;
 
 type JobState = "running" | "exited" | "killed";
 
@@ -66,9 +49,7 @@ interface Job {
 	state: JobState;
 	/** True when the agent saw the final result, by a notice or by job_status. */
 	reported: boolean;
-	/** "bash" when the bash tool moved the command, "user" when a `!` or `!!` command moved. */
-	origin: "job_start" | "bash" | "user";
-	/** True for a `!!` command. Its notice goes to the user only. */
+	/** True for a `!!&` command. Its notice goes to the user only. */
 	quiet?: boolean;
 	stop: () => void;
 }
@@ -131,25 +112,14 @@ function text(value: string) {
 
 export default function (pi: ExtensionAPI) {
 	const jobs = new Map<string, Job>();
-	/** Tool call IDs that another tool, such as codemode, made. */
-	const nestedCalls = new Set<string>();
 	let counter = 0;
 	let logDir: string | undefined;
 	let ui: ExtensionContext | undefined;
 	let busy = false;
 	let idleTimer: ReturnType<typeof setTimeout> | undefined;
 	let shuttingDown = false;
-	/** True after job_suggest, until the user runs a `!` command or sends a message. */
-	let suggestionPending = false;
-	/** Suggested `!` commands that finished before the move, and that the agent did not see yet. */
-	const suggestedRuns: { command: string; exitCode: number | null }[] = [];
 
-	function autoBackgroundSeconds(): number {
-		const value = (pi.getSettings() as { jobs?: { autoBackgroundSeconds?: unknown } }).jobs?.autoBackgroundSeconds;
-		return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : DEFAULT_AUTO_BACKGROUND_SECONDS;
-	}
-
-	function newJob(command: string, cwd: string, origin: Job["origin"]): Job {
+	function newJob(command: string, cwd: string): Job {
 		logDir ??= fs.mkdtempSync(path.join(os.tmpdir(), "pi-jobs-"));
 		const id = `job${++counter}`;
 		const job: Job = {
@@ -161,7 +131,6 @@ export default function (pi: ExtensionAPI) {
 			startedAt: Date.now(),
 			state: "running",
 			reported: false,
-			origin,
 			stop: () => {},
 		};
 		jobs.set(id, job);
@@ -196,18 +165,15 @@ export default function (pi: ExtensionAPI) {
 		idleTimer = undefined;
 		if (shuttingDown) return;
 		const done = pending();
-		const runs = suggestedRuns.splice(0);
-		if (done.length === 0 && runs.length === 0) return;
+		if (done.length === 0) return;
 		for (const job of done) job.reported = true;
-		const parts: string[] = runs.map(
-			(r) => `The user ran your suggested command (exit ${r.exitCode ?? "?"}). Its output is in the session above.\n$ ${r.command}`,
-		);
-		if (done.length > 0) {
-			const heading = done.length === 1 ? "Background job finished." : `${done.length} background jobs finished.`;
-			parts.push(`${heading}\n\n${done.map((j) => report(j, NOTICE_TAIL_LINES)).join("\n\n")}`);
-		}
+		const heading = done.length === 1 ? "Background job finished." : `${done.length} background jobs finished.`;
 		pi.sendMessage(
-			{ customType: "jobs-notice", content: parts.join("\n\n"), display: true },
+			{
+				customType: "jobs-notice",
+				content: `${heading}\n\n${done.map((j) => report(j, NOTICE_TAIL_LINES)).join("\n\n")}`,
+				display: true,
+			},
 			{ deliverAs: "steer", triggerTurn },
 		);
 	}
@@ -221,6 +187,45 @@ export default function (pi: ExtensionAPI) {
 		if (busy) return; // turn_end or agent_settled sends it.
 		if (idleTimer) clearTimeout(idleTimer);
 		idleTimer = setTimeout(() => flush(true), IDLE_DELAY_MS);
+	}
+
+	/** Run a command with bash -c in its own process group. Its output goes to the job log. */
+	function startJob(command: string, cwd: string, quiet: boolean): Job {
+		const job = newJob(command, cwd);
+		job.quiet = quiet;
+		const fd = fs.openSync(job.logPath, "a");
+		try {
+			const child = spawn("/bin/bash", ["-c", command], {
+				cwd,
+				detached: true,
+				stdio: ["ignore", fd, fd],
+			});
+			job.pid = child.pid;
+			child.on("error", (err) => {
+				fs.appendFileSync(job.logPath, `\n[jobs] spawn error: ${err.message}\n`);
+			});
+			child.on("close", (code, signal) => finish(job, code, signal));
+		} finally {
+			fs.closeSync(fd);
+		}
+		job.stop = () => {
+			const pid = job.pid;
+			if (pid === undefined) return;
+			try {
+				process.kill(-pid, "SIGTERM");
+			} catch {
+				// The process group is already gone.
+			}
+			setTimeout(() => {
+				try {
+					process.kill(-pid, "SIGKILL");
+				} catch {
+					// The process group is already gone.
+				}
+			}, KILL_GRACE_MS).unref();
+		};
+		updateStatus();
+		return job;
 	}
 
 	function kill(job: Job) {
@@ -254,14 +259,6 @@ export default function (pi: ExtensionAPI) {
 		flush(!event.aborted);
 	});
 
-	pi.on("tool_execution_start", async (event) => {
-		if (event.parentToolCallId) nestedCalls.add(event.toolCallId);
-	});
-
-	pi.on("tool_execution_end", async (event) => {
-		nestedCalls.delete(event.toolCallId);
-	});
-
 	pi.on("session_shutdown", async () => {
 		shuttingDown = true;
 		if (idleTimer) clearTimeout(idleTimer);
@@ -271,203 +268,22 @@ export default function (pi: ExtensionAPI) {
 		ui = undefined;
 	});
 
-	// ---- bash replacement ----
-
-	/**
-	 * Shell operations for one bash call. They run pi's local shell backend with a private abort
-	 * signal. If the command runs past `afterMs`, they register a job, keep the command running,
-	 * and resolve at once. `moved` then holds the job. `onMove` can write a last line to pi's output.
-	 */
-	function movableOperations(
-		command: string,
-		afterMs: number | undefined,
-		settings: { shellPath?: string },
-		move: { origin: Job["origin"]; quiet?: boolean; onMove?: (job: Job, onData: (data: Buffer) => void) => void } = {
-			origin: "bash",
-		},
-	) {
-		const local = createLocalBashOperations({ shellPath: settings.shellPath });
-		const state: { moved?: Job } = {};
-		const operations: BashOperations = {
-			exec: (shellCommand, cwd, { onData, signal, timeout, env }) => {
-				const inner = new AbortController();
-				const forwardAbort = () => inner.abort();
-				if (signal?.aborted) inner.abort();
-				else signal?.addEventListener("abort", forwardAbort, { once: true });
-
-				const buffered: Buffer[] = [];
-				let bufferedBytes = 0;
-				let logFd: number | undefined;
-				const handleData = (data: Buffer) => {
-					if (state.moved) {
-						if (logFd !== undefined) fs.writeSync(logFd, data);
-						return;
-					}
-					onData(data);
-					buffered.push(data);
-					bufferedBytes += data.length;
-					while (bufferedBytes > PRE_MOVE_BUFFER_BYTES && buffered.length > 1) {
-						bufferedBytes -= buffered.shift()!.length;
-					}
-				};
-
-				const run = local.exec(shellCommand, cwd, { onData: handleData, signal: inner.signal, timeout, env });
-				if (afterMs === undefined) {
-					return run.finally(() => signal?.removeEventListener("abort", forwardAbort));
-				}
-
-				return new Promise((resolve, reject) => {
-					const timer = setTimeout(() => {
-						signal?.removeEventListener("abort", forwardAbort);
-						const job = newJob(command, cwd, move.origin);
-						job.quiet = move.quiet;
-						job.startedAt = Date.now() - afterMs;
-						move.onMove?.(job, onData);
-						job.stop = () => inner.abort();
-						logFd = fs.openSync(job.logPath, "a");
-						for (const chunk of buffered) fs.writeSync(logFd, chunk);
-						buffered.length = 0;
-						state.moved = job;
-						updateStatus();
-						const closeLog = () => {
-							if (logFd !== undefined) fs.closeSync(logFd);
-							logFd = undefined;
-						};
-						run.then(
-							(result) => {
-								closeLog();
-								finish(job, result.exitCode, null);
-							},
-							(err: Error) => {
-								closeLog();
-								if (err.message === "aborted") finish(job, null, "SIGKILL");
-								else if (err.message.startsWith("timeout:")) {
-									finish(job, null, null, `timed out after ${err.message.split(":")[1]}s`);
-								} else finish(job, null, null, `failed: ${err.message}`);
-							},
-						);
-						resolve({ exitCode: 0 });
-					}, afterMs);
-					run.then(
-						(result) => {
-							if (state.moved) return;
-							clearTimeout(timer);
-							signal?.removeEventListener("abort", forwardAbort);
-							resolve(result);
-						},
-						(err) => {
-							if (state.moved) return;
-							clearTimeout(timer);
-							signal?.removeEventListener("abort", forwardAbort);
-							reject(err);
-						},
-					);
-				});
-			},
-		};
-		return { operations, state };
-	}
-
-	// pi.getSettings() throws during extension load, so the guideline does not name the current value.
-	const baseBash = createBashToolDefinition(process.cwd());
-	pi.registerTool({
-		...baseBash,
-		// pi does not copy prompt metadata to a replaced tool. The move is explained in the bash result.
-		promptGuidelines: baseBash.promptGuidelines,
-		async execute(toolCallId, params, signal, onUpdate, ctx) {
-			ui = ctx;
-			const settings = pi.getSettings() as { shellPath?: string; shellCommandPrefix?: string };
-			const seconds = autoBackgroundSeconds();
-			const nested = toolCallId.includes("/") || nestedCalls.has(toolCallId);
-			const afterMs = seconds > 0 && !nested ? seconds * 1000 : undefined;
-			const { operations, state } = movableOperations(params.command, afterMs, settings);
-			const bash = createBashToolDefinition(ctx.cwd, {
-				operations,
-				shellPath: settings.shellPath,
-				commandPrefix: settings.shellCommandPrefix,
-			});
-			const result = await bash.execute(toolCallId, params, signal, onUpdate, ctx);
-			const job = state.moved;
-			if (!job) return result;
-			const partial = result.content
-				.map((c) => (c.type === "text" ? c.text : ""))
-				.join("")
-				.replace(/^\(no output\)$/, "")
-				.trimEnd();
-			const status =
-				`Still running after ${seconds}s. Moved to the background as ${job.id}.\n` +
-				`log: ${job.logPath}\n` +
-				afterStartText(job.id);
-			return {
-				...result,
-				content: [{ type: "text" as const, text: partial ? `${partial}\n\n${status}` : status }],
-			};
-		},
-	});
-
-	// ---- the user's ! and !! commands ----
-
-	pi.on("input", async (event) => {
-		if (!event.text.startsWith("!")) suggestionPending = false;
-	});
+	// ---- the user's !& and !!& commands ----
 
 	pi.on("user_bash", async (event, ctx) => {
+		if (!event.command.startsWith("&")) return undefined;
 		ui = ctx;
-		const suggested = suggestionPending && !event.excludeFromContext;
-		suggestionPending = false;
-		const seconds = autoBackgroundSeconds();
-		if (seconds === 0 && !suggested) return undefined;
-		const settings = pi.getSettings() as { shellPath?: string };
-		const { operations, state } = movableOperations(event.command, seconds > 0 ? seconds * 1000 : undefined, settings, {
-			origin: "user",
-			quiet: event.excludeFromContext,
-			onMove: (job, onData) => {
-				const who = event.excludeFromContext ? "You get a notice" : "The agent gets a notice";
-				onData(Buffer.from(`\n[Still running after ${seconds}s. Moved to the background as ${job.id}. ${who} when it exits.]\n`));
-			},
+		const command = event.command.slice(1).trim();
+		const done = (output: string, exitCode: number) => ({
+			result: { output, exitCode, cancelled: false, truncated: false },
 		});
-		if (!suggested) return { operations };
-		return {
-			operations: {
-				exec: async (command, cwd, options) => {
-					const result = await operations.exec(command, cwd, options);
-					// A moved job sends its own notice.
-					if (!state.moved) {
-						suggestedRuns.push({ command: event.command, exitCode: result.exitCode });
-						// The delay lets pi record the output in the session before the turn starts.
-						armIdleFlush();
-					}
-					return result;
-				},
-			},
-		};
+		if (!command) return done("No command after &.", 1);
+		const job = startJob(command, event.cwd, event.excludeFromContext);
+		const who = event.excludeFromContext ? "You get a notice" : "The agent gets a notice";
+		return done(`Started ${job.id} (pid ${job.pid ?? "?"}). ${who} when it exits.\nlog: ${job.logPath}`, 0);
 	});
 
 	// ---- job tools ----
-
-	pi.registerTool({
-		name: "job_suggest",
-		label: "Suggest command",
-		description:
-			"Put a shell command in the user's input box as `!command`. Nothing runs until the user presses Enter. " +
-			"The command has no terminal input, so a password prompt, such as sudo, does not work.",
-		promptSnippet: "Put a shell command in the user's input box for the user to run",
-		promptGuidelines: ["Use job_suggest when the user must run a command, for example a command that only the user may run."],
-		parameters: Type.Object({
-			command: Type.String({ description: "Shell command, without the leading !" }),
-		}),
-		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-			ui = ctx;
-			if (!ctx.hasUI) throw new Error("job_suggest needs the interactive UI. Show the command in your reply.");
-			const command = params.command.trim().replace(/^!+/, "");
-			ctx.ui.setEditorText(`!${command}`);
-			suggestionPending = true;
-			return text(
-				`Put \`!${command}\` in the user's input box. Tell the user what the command does, then end the turn. ` +
-					"When the user runs it, the output reaches you and starts a turn.",
-			);
-		},
-	});
 
 	pi.registerTool({
 		name: "job_start",
@@ -487,39 +303,7 @@ export default function (pi: ExtensionAPI) {
 			ui = ctx;
 			const cwd = path.resolve(ctx.cwd, params.cwd ?? ".");
 			if (!fs.existsSync(cwd)) throw new Error(`Directory does not exist: ${cwd}`);
-			const job = newJob(params.command, cwd, "job_start");
-			const fd = fs.openSync(job.logPath, "a");
-			try {
-				const child = spawn("/bin/bash", ["-c", params.command], {
-					cwd,
-					detached: true,
-					stdio: ["ignore", fd, fd],
-				});
-				job.pid = child.pid;
-				child.on("error", (err) => {
-					fs.appendFileSync(job.logPath, `\n[jobs] spawn error: ${err.message}\n`);
-				});
-				child.on("close", (code, signal) => finish(job, code, signal));
-			} finally {
-				fs.closeSync(fd);
-			}
-			job.stop = () => {
-				const pid = job.pid;
-				if (pid === undefined) return;
-				try {
-					process.kill(-pid, "SIGTERM");
-				} catch {
-					// The process group is already gone.
-				}
-				setTimeout(() => {
-					try {
-						process.kill(-pid, "SIGKILL");
-					} catch {
-						// The process group is already gone.
-					}
-				}, KILL_GRACE_MS).unref();
-			};
-			updateStatus();
+			const job = startJob(params.command, cwd, false);
 			return text(
 				`Started ${job.id} (pid ${job.pid ?? "?"}).\ncwd: ${cwd}\nlog: ${job.logPath}\n${afterStartText(job.id)}`,
 			);
@@ -588,10 +372,7 @@ export default function (pi: ExtensionAPI) {
 			const [sub = "list", id] = args.trim().split(/\s+/).filter(Boolean);
 			try {
 				if (sub === "list") {
-					const seconds = autoBackgroundSeconds();
-					const auto = seconds > 0 ? `bash moves commands to the background after ${seconds}s.` : "bash auto-background is off.";
-					const list = jobs.size === 0 ? "No jobs." : [...jobs.values()].map(summary).join("\n");
-					ctx.ui.notify(`${list}\n${auto}`, "info");
+					ctx.ui.notify(jobs.size === 0 ? "No jobs." : [...jobs.values()].map(summary).join("\n"), "info");
 				} else if (sub === "log" && id) {
 					ctx.ui.notify(report(getJob(id), 20), "info");
 				} else if (sub === "kill" && id) {
