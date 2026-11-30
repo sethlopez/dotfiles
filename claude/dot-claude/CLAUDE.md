@@ -4,6 +4,11 @@
 
 Rules for Claude Code, layered on top of the global instructions imported above.
 
+## Usage
+
+**Never report plan usage.** Leave weekly limits, model usage percentages, burn
+rates, and time until a limit out of every report. I watch my usage myself.
+
 ## Tools
 
 **Always use Edit, never `sed -i`.** Edit verifies the match before writing.
