@@ -1,7 +1,8 @@
 /**
  * Background jobs.
  *
- * Tools: job_start, job_status, job_kill, and a replacement for the built-in bash tool. Command: /jobs.
+ * Tools: job_start, job_status, job_kill, job_suggest, and a replacement for the built-in bash tool.
+ * Command: /jobs.
  *
  * job_start runs a shell command in the background and returns at once.
  * When the command exits, the extension sends a notice to the session.
@@ -10,6 +11,13 @@
  * `jobs.autoBackgroundSeconds` in settings.json (default 30, 0 turns it off), the command becomes a
  * job and the tool returns. A bash call from another tool, such as a codemode script, never moves,
  * because the script needs the real result.
+ *
+ * The user's `!` and `!!` commands move the same way. A moved `!` job sends its notice to the agent.
+ * A moved `!!` job shows its notice to the user only, because `!!` keeps output away from the agent.
+ *
+ * job_suggest puts `!command` in the user's input box. When the user runs a `!` command after a
+ * suggestion, and the command finishes before the move, the extension starts a turn, so the agent
+ * reacts to the output.
  *
  * Notice delivery:
  * - Agent idle: send after a short delay, so jobs that exit together share one turn.
@@ -58,8 +66,10 @@ interface Job {
 	state: JobState;
 	/** True when the agent saw the final result, by a notice or by job_status. */
 	reported: boolean;
-	/** "bash" when the bash tool moved the command to the background. */
-	origin: "job_start" | "bash";
+	/** "bash" when the bash tool moved the command, "user" when a `!` or `!!` command moved. */
+	origin: "job_start" | "bash" | "user";
+	/** True for a `!!` command. Its notice goes to the user only. */
+	quiet?: boolean;
 	stop: () => void;
 }
 
@@ -101,7 +111,7 @@ function report(job: Job, lines: number): string {
 	return [
 		summary(job),
 		`cwd: ${job.cwd}`,
-		...(job.pid !== undefined ? [`pid: ${job.pid}`] : []),
+		...(job.pid === undefined ? [] : [`pid: ${job.pid}`]),
 		`log: ${job.logPath}`,
 		out ? `--- last ${lines} lines ---\n${out}` : "--- no output ---",
 	].join("\n");
@@ -129,6 +139,10 @@ export default function (pi: ExtensionAPI) {
 	let busy = false;
 	let idleTimer: ReturnType<typeof setTimeout> | undefined;
 	let shuttingDown = false;
+	/** True after job_suggest, until the user runs a `!` command or sends a message. */
+	let suggestionPending = false;
+	/** Suggested `!` commands that finished before the move, and that the agent did not see yet. */
+	const suggestedRuns: { command: string; exitCode: number | null }[] = [];
 
 	function autoBackgroundSeconds(): number {
 		const value = (pi.getSettings() as { jobs?: { autoBackgroundSeconds?: unknown } }).jobs?.autoBackgroundSeconds;
@@ -160,6 +174,10 @@ export default function (pi: ExtensionAPI) {
 		job.signal = signal;
 		job.note = note;
 		if (job.state === "running") job.state = "exited";
+		if (job.quiet && !job.reported) {
+			job.reported = true;
+			if (ui?.hasUI) ui.ui.notify(`Background job finished.\n${report(job, 10)}`, "info");
+		}
 		onJobEnd();
 	}
 
@@ -178,18 +196,28 @@ export default function (pi: ExtensionAPI) {
 		idleTimer = undefined;
 		if (shuttingDown) return;
 		const done = pending();
-		if (done.length === 0) return;
+		const runs = suggestedRuns.splice(0);
+		if (done.length === 0 && runs.length === 0) return;
 		for (const job of done) job.reported = true;
-		const body = done.map((j) => report(j, NOTICE_TAIL_LINES)).join("\n\n");
-		const heading = done.length === 1 ? "Background job finished." : `${done.length} background jobs finished.`;
+		const parts: string[] = runs.map(
+			(r) => `The user ran your suggested command (exit ${r.exitCode ?? "?"}). Its output is in the session above.\n$ ${r.command}`,
+		);
+		if (done.length > 0) {
+			const heading = done.length === 1 ? "Background job finished." : `${done.length} background jobs finished.`;
+			parts.push(`${heading}\n\n${done.map((j) => report(j, NOTICE_TAIL_LINES)).join("\n\n")}`);
+		}
 		pi.sendMessage(
-			{ customType: "jobs-notice", content: `${heading}\n\n${body}`, display: true },
+			{ customType: "jobs-notice", content: parts.join("\n\n"), display: true },
 			{ deliverAs: "steer", triggerTurn },
 		);
 	}
 
 	function onJobEnd() {
 		updateStatus();
+		armIdleFlush();
+	}
+
+	function armIdleFlush() {
 		if (busy) return; // turn_end or agent_settled sends it.
 		if (idleTimer) clearTimeout(idleTimer);
 		idleTimer = setTimeout(() => flush(true), IDLE_DELAY_MS);
@@ -248,9 +276,16 @@ export default function (pi: ExtensionAPI) {
 	/**
 	 * Shell operations for one bash call. They run pi's local shell backend with a private abort
 	 * signal. If the command runs past `afterMs`, they register a job, keep the command running,
-	 * and resolve at once. `moved` then holds the job.
+	 * and resolve at once. `moved` then holds the job. `onMove` can write a last line to pi's output.
 	 */
-	function movableOperations(command: string, afterMs: number | undefined, settings: { shellPath?: string }) {
+	function movableOperations(
+		command: string,
+		afterMs: number | undefined,
+		settings: { shellPath?: string },
+		move: { origin: Job["origin"]; quiet?: boolean; onMove?: (job: Job, onData: (data: Buffer) => void) => void } = {
+			origin: "bash",
+		},
+	) {
 		const local = createLocalBashOperations({ shellPath: settings.shellPath });
 		const state: { moved?: Job } = {};
 		const operations: BashOperations = {
@@ -284,8 +319,10 @@ export default function (pi: ExtensionAPI) {
 				return new Promise((resolve, reject) => {
 					const timer = setTimeout(() => {
 						signal?.removeEventListener("abort", forwardAbort);
-						const job = newJob(command, cwd, "bash");
+						const job = newJob(command, cwd, move.origin);
+						job.quiet = move.quiet;
 						job.startedAt = Date.now() - afterMs;
+						move.onMove?.(job, onData);
 						job.stop = () => inner.abort();
 						logFd = fs.openSync(job.logPath, "a");
 						for (const chunk of buffered) fs.writeSync(logFd, chunk);
@@ -368,7 +405,69 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 
+	// ---- the user's ! and !! commands ----
+
+	pi.on("input", async (event) => {
+		if (!event.text.startsWith("!")) suggestionPending = false;
+	});
+
+	pi.on("user_bash", async (event, ctx) => {
+		ui = ctx;
+		const suggested = suggestionPending && !event.excludeFromContext;
+		suggestionPending = false;
+		const seconds = autoBackgroundSeconds();
+		if (seconds === 0 && !suggested) return undefined;
+		const settings = pi.getSettings() as { shellPath?: string };
+		const { operations, state } = movableOperations(event.command, seconds > 0 ? seconds * 1000 : undefined, settings, {
+			origin: "user",
+			quiet: event.excludeFromContext,
+			onMove: (job, onData) => {
+				const who = event.excludeFromContext ? "You get a notice" : "The agent gets a notice";
+				onData(Buffer.from(`\n[Still running after ${seconds}s. Moved to the background as ${job.id}. ${who} when it exits.]\n`));
+			},
+		});
+		if (!suggested) return { operations };
+		return {
+			operations: {
+				exec: async (command, cwd, options) => {
+					const result = await operations.exec(command, cwd, options);
+					// A moved job sends its own notice.
+					if (!state.moved) {
+						suggestedRuns.push({ command: event.command, exitCode: result.exitCode });
+						// The delay lets pi record the output in the session before the turn starts.
+						armIdleFlush();
+					}
+					return result;
+				},
+			},
+		};
+	});
+
 	// ---- job tools ----
+
+	pi.registerTool({
+		name: "job_suggest",
+		label: "Suggest command",
+		description:
+			"Put a shell command in the user's input box as `!command`. Nothing runs until the user presses Enter. " +
+			"The command has no terminal input, so a password prompt, such as sudo, does not work.",
+		promptSnippet: "Put a shell command in the user's input box for the user to run",
+		promptGuidelines: ["Use job_suggest when the user must run a command, for example a command that only the user may run."],
+		parameters: Type.Object({
+			command: Type.String({ description: "Shell command, without the leading !" }),
+		}),
+		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+			ui = ctx;
+			if (!ctx.hasUI) throw new Error("job_suggest needs the interactive UI. Show the command in your reply.");
+			const command = params.command.trim().replace(/^!+/, "");
+			ctx.ui.setEditorText(`!${command}`);
+			suggestionPending = true;
+			return text(
+				`Put \`!${command}\` in the user's input box. Tell the user what the command does, then end the turn. ` +
+					"When the user runs it, the output reaches you and starts a turn.",
+			);
+		},
+	});
 
 	pi.registerTool({
 		name: "job_start",
@@ -497,11 +596,11 @@ export default function (pi: ExtensionAPI) {
 					ctx.ui.notify(report(getJob(id), 20), "info");
 				} else if (sub === "kill" && id) {
 					const job = getJob(id);
-					if (job.state !== "running") {
-						ctx.ui.notify(`${id} is not running.`, "warning");
-					} else {
+					if (job.state === "running") {
 						kill(job);
 						ctx.ui.notify(`Stopped ${id}.`, "info");
+					} else {
+						ctx.ui.notify(`${id} is not running.`, "warning");
 					}
 				} else {
 					ctx.ui.notify("Usage: /jobs [list | log <id> | kill <id>]", "warning");
