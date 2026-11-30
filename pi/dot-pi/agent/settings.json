@@ -1,0 +1,51 @@
+{
+  "lastChangelogVersion": "1.7.0",
+  "theme": "adventure",
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-opus-5-5",
+  "defaultThinkingLevel": "medium",
+  "defaultTools": [
+    "+codemode"
+  ],
+  "editorPaddingX": 1,
+  "terminal": {
+    "showTerminalProgress": true
+  },
+  "doubleEscapeAction": "tree",
+  "packages": [
+    {
+      "source": "npm:pi-mcp-adapter",
+      "extensions": [
+        "-index.ts"
+      ]
+    },
+    "npm:@juicesharp/rpiv-ask-user-question",
+    "npm:pi-lens",
+    "npm:pi-agent-browser-native",
+    "https://github.com/cathrynlavery/diagram-design",
+    "https://github.com/earendil-works/pi-claude-code",
+    "npm:@tintinweb/pi-subagents",
+    "npm:agent-ste"
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-mcp-adapter\",\"scope\":\"user\"}": "7.0.1",
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.5.3",
+    "{\"source\":\"npm:pi-agent-browser-native\",\"scope\":\"user\"}": "0.9.47",
+    "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3"
+  },
+  "extensions": [
+    "-extensions/handoff.ts",
+    "-extensions/plan-mode/index.ts",
+    "+builtin:mcp"
+  ],
+  "modelThinkingLevels": {
+    "anthropic/claude-opus-5-5": "medium",
+    "anthropic/claude-fable-5-2": "medium",
+    "anthropic/claude-haiku-5-5": "medium",
+    "anthropic/claude-sonnet-5-5": "medium",
+    "omlx/Inkling-2-Mini-oQ4e-mtp": "medium",
+    "omlx/Qwen3.8-27B-oQ4e-mtp": "medium"
+  },
+  "defaultProjectTrust": "always",
+  "hideThinkingBlock": true
+}
