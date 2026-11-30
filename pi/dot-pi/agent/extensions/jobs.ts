@@ -5,6 +5,7 @@
  * Command: /jobs.
  *
  * job_start runs a shell command in the background and returns at once.
+ * The agent may give the job a name. The name is display text only; the job ID is the handle.
  * When the command exits, the extension sends a notice to the session.
  *
  * The user's `!&command` starts a job the same way, and its notice goes to the agent.
@@ -31,11 +32,18 @@ const NOTICE_TAIL_LINES = 30;
 const IDLE_DELAY_MS = 250;
 const KILL_GRACE_MS = 5000;
 const TAIL_READ_BYTES = 64 * 1024;
+const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const SPINNER_MS = 120;
+
+// The terminal palette blue, the same as the folder in the footer.
+const blue = (value: string) => `\x1b[34m${value}\x1b[39m`;
 
 type JobState = "running" | "exited" | "killed";
 
 interface Job {
 	id: string;
+	/** Display label from job_start. Not unique, and not accepted in place of the ID. */
+	name?: string;
 	command: string;
 	cwd: string;
 	pid: number | undefined;
@@ -84,7 +92,8 @@ function summary(job: Job): string {
 	const end = job.endedAt ?? Date.now();
 	let state: string = job.state;
 	if (job.state === "exited") state = job.note ?? `exited ${job.exitCode ?? `by ${job.signal}`}`;
-	return `${job.id} [${state}, ${formatDuration(end - job.startedAt)}] ${job.command}`;
+	const label = job.name ? `${job.id} (${job.name})` : job.id;
+	return `${label} [${state}, ${formatDuration(end - job.startedAt)}] ${job.command}`;
 }
 
 function report(job: Job, lines: number): string {
@@ -118,12 +127,20 @@ export default function (pi: ExtensionAPI) {
 	let busy = false;
 	let idleTimer: ReturnType<typeof setTimeout> | undefined;
 	let shuttingDown = false;
+	let spinnerTimer: ReturnType<typeof setInterval> | undefined;
+	let spinnerFrame = 0;
 
-	function newJob(command: string, cwd: string): Job {
+	function stopSpinner() {
+		if (spinnerTimer) clearInterval(spinnerTimer);
+		spinnerTimer = undefined;
+	}
+
+	function newJob(command: string, cwd: string, name: string | undefined): Job {
 		logDir ??= fs.mkdtempSync(path.join(os.tmpdir(), "pi-jobs-"));
 		const id = `job${++counter}`;
 		const job: Job = {
 			id,
+			name,
 			command,
 			cwd,
 			pid: undefined,
@@ -153,7 +170,20 @@ export default function (pi: ExtensionAPI) {
 	function updateStatus() {
 		if (!ui?.hasUI) return;
 		const running = [...jobs.values()].filter((j) => j.state === "running").length;
-		ui.ui.setStatus("jobs", running > 0 ? `jobs: ${running} running` : undefined);
+		if (running === 0) {
+			stopSpinner();
+			ui.ui.setStatus("jobs", undefined);
+			return;
+		}
+		const frame = SPINNER_FRAMES[spinnerFrame % SPINNER_FRAMES.length];
+		ui.ui.setStatus("jobs", blue(`${frame} ${running} ${running === 1 ? "job" : "jobs"}`));
+		if (!spinnerTimer) {
+			spinnerTimer = setInterval(() => {
+				spinnerFrame++;
+				updateStatus();
+			}, SPINNER_MS);
+			spinnerTimer.unref();
+		}
 	}
 
 	function pending(): Job[] {
@@ -190,8 +220,8 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	/** Run a command with bash -c in its own process group. Its output goes to the job log. */
-	function startJob(command: string, cwd: string, quiet: boolean): Job {
-		const job = newJob(command, cwd);
+	function startJob(command: string, cwd: string, quiet: boolean, name?: string): Job {
+		const job = newJob(command, cwd, name);
 		job.quiet = quiet;
 		const fd = fs.openSync(job.logPath, "a");
 		try {
@@ -264,6 +294,7 @@ export default function (pi: ExtensionAPI) {
 		if (idleTimer) clearTimeout(idleTimer);
 		idleTimer = undefined;
 		for (const job of jobs.values()) kill(job);
+		stopSpinner();
 		if (ui?.hasUI) ui.ui.setStatus("jobs", undefined);
 		ui = undefined;
 	});
@@ -297,15 +328,19 @@ export default function (pi: ExtensionAPI) {
 		],
 		parameters: Type.Object({
 			command: Type.String({ description: "Shell command to run with bash -c" }),
+			name: Type.Optional(
+				Type.String({ description: "Short label for the job, for example 'dev server'. Display only; use the job ID to refer to it." }),
+			),
 			cwd: Type.Optional(Type.String({ description: "Working directory. Relative paths resolve against the session cwd." })),
 		}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			ui = ctx;
 			const cwd = path.resolve(ctx.cwd, params.cwd ?? ".");
 			if (!fs.existsSync(cwd)) throw new Error(`Directory does not exist: ${cwd}`);
-			const job = startJob(params.command, cwd, false);
+			const name = params.name?.replace(/\s+/g, " ").trim() || undefined;
+			const job = startJob(params.command, cwd, false, name);
 			return text(
-				`Started ${job.id} (pid ${job.pid ?? "?"}).\ncwd: ${cwd}\nlog: ${job.logPath}\n${afterStartText(job.id)}`,
+				`Started ${job.id}${name ? ` (${name})` : ""} (pid ${job.pid ?? "?"}).\ncwd: ${cwd}\nlog: ${job.logPath}\n${afterStartText(job.id)}`,
 			);
 		},
 	});
