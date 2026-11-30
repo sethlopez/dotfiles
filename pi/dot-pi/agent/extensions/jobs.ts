@@ -378,7 +378,7 @@ export default function (pi: ExtensionAPI) {
 			"stdout and stderr go to a log file. A notice with the exit code and the last output lines arrives when the job exits.",
 		promptSnippet: "Run a shell command in the background and get a notice when it exits",
 		promptGuidelines: [
-			"Use job_start, not bash, when the user asks for the background, or for a long or endless command such as a test suite, build, or dev server.",
+			"Use job_start instead of bash when the user asks for the background. Also use it for a long or endless command, such as a test suite, build, or dev server.",
 		],
 		parameters: Type.Object({
 			command: Type.String({ description: "Shell command to run with bash -c" }),
