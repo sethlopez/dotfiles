@@ -1,19 +1,26 @@
 /**
  * Background jobs.
  *
- * Tools: job_start, job_status, job_kill.
+ * Tools: job_start, job_status, job_kill, job_watch, job_unwatch.
  * Command: /jobs.
  *
  * job_start runs a shell command in the background and returns at once.
  * The agent may give the job a name. The name is display text only; the job ID is the handle.
  * When the command exits, the extension sends a notice to the session.
  *
+ * A watch is a regular expression matched against each output line, with ANSI codes removed.
+ * job_start sets watches at the start, and job_watch adds one to a running job.
+ * A watch sends one notice on its first match and ends, unless it repeats.
+ * A repeat watch collects matches for batchMs after the first one, then sends them in one notice.
+ * Watches end when the job ends. job_unwatch removes one early.
+ * Output goes through pi, which writes the log and checks the watches.
+ *
  * The user's `!&command` starts a job the same way, and its notice goes to the agent.
  * `!!&command` shows its notice to the user only, because `!!` keeps output away from the agent.
  * Other `!` and `!!` commands run normally.
  *
  * Notice delivery:
- * - Agent idle: send after a short delay, so jobs that exit together share one turn.
+ * - Agent idle: send after a short delay, so notices that arrive together share one turn.
  * - Agent busy: hold until the next completed turn_end, then send as a steer.
  * - Run aborted (Esc): add the notice to the session, but do not start a turn.
  * - job_status on an exited job cancels its notice, because the agent already saw the result.
@@ -26,6 +33,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Box, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 
 const NOTICE_TAIL_LINES = 30;
@@ -34,11 +42,40 @@ const KILL_GRACE_MS = 5000;
 const TAIL_READ_BYTES = 64 * 1024;
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const SPINNER_MS = 120;
+/** After a job exits, wait this long for its last output before the job ends. */
+const EXIT_DRAIN_MS = 1000;
+const MAX_LINE_CHARS = 64 * 1024;
+const MATCH_LINE_CHARS = 300;
+const DEFAULT_BATCH_MS = 2000;
+const DEFAULT_MAX_LINES = 10;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: matches ANSI escape codes.
+const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 
 // The terminal palette blue, the same as the folder in the footer.
 const blue = (value: string) => `\x1b[34m${value}\x1b[39m`;
 
 type JobState = "running" | "exited" | "killed";
+
+interface WatchSpec {
+	pattern: string;
+	ignoreCase?: boolean;
+	repeat?: boolean;
+	batchMs?: number;
+	maxLines?: number;
+}
+
+interface Watch {
+	id: string;
+	regex: RegExp;
+	repeat: boolean;
+	batchMs: number;
+	maxLines: number;
+	/** Matched lines not yet sent. */
+	lines: string[];
+	/** Matches beyond maxLines in the current batch. */
+	extra: number;
+	timer?: ReturnType<typeof setTimeout>;
+}
 
 interface Job {
 	id: string;
@@ -59,6 +96,7 @@ interface Job {
 	reported: boolean;
 	/** True for a `!!&` command. Its notice goes to the user only. */
 	quiet?: boolean;
+	watches: Watch[];
 	stop: () => void;
 }
 
@@ -81,19 +119,33 @@ function tail(file: string, lines: number): string {
 		} finally {
 			fs.closeSync(fd);
 		}
-		const all = buffer.toString("utf8").replace(/\s+$/, "").split("\n");
+		// The log keeps color codes. The tail removes them, because the agent reads it.
+		const all = buffer.toString("utf8").replace(ANSI, "").replace(/\s+$/, "").split("\n");
 		return all.slice(-lines).join("\n");
 	} catch {
 		return "";
 	}
 }
 
-function summary(job: Job): string {
+/** The state and run time, for example "exited 0, 15s". */
+function stateText(job: Job): string {
 	const end = job.endedAt ?? Date.now();
 	let state: string = job.state;
 	if (job.state === "exited") state = job.note ?? `exited ${job.exitCode ?? `by ${job.signal}`}`;
-	const label = job.name ? `${job.id} (${job.name})` : job.id;
-	return `${label} [${state}, ${formatDuration(end - job.startedAt)}] ${job.command}`;
+	return `${state}, ${formatDuration(end - job.startedAt)}`;
+}
+
+function summary(job: Job): string {
+	return `${label(job)} [${stateText(job)}] ${job.command}`;
+}
+
+function label(job: Job): string {
+	return job.name ? `${job.name} (${job.id})` : job.id;
+}
+
+function describeWatch(watch: Watch): string {
+	const mode = watch.repeat ? `repeat, batch ${watch.batchMs}ms, max ${watch.maxLines} lines` : "once";
+	return `${watch.id} /${watch.regex.source}/${watch.regex.flags} (${mode})`;
 }
 
 function report(job: Job, lines: number): string {
@@ -102,17 +154,66 @@ function report(job: Job, lines: number): string {
 		summary(job),
 		`cwd: ${job.cwd}`,
 		...(job.pid === undefined ? [] : [`pid: ${job.pid}`]),
+		...(job.watches.length === 0 ? [] : [`watches: ${job.watches.map(describeWatch).join(", ")}`]),
 		`log: ${job.logPath}`,
 		out ? `--- last ${lines} lines ---\n${out}` : "--- no output ---",
 	].join("\n");
 }
 
 /** Instructions for the agent after a job starts. They go in the tool result, not in the system prompt. */
-function afterStartText(id: string): string {
+function afterStartText(id: string, watched: boolean): string {
+	const watchText = watched ? "A watch notice arrives when output matches a watch. " : "";
 	return (
-		`A job notice arrives when ${id} exits. Do not run the command again, and do not poll job_status. ` +
+		`A job notice arrives when ${id} exits. ${watchText}Do not run the command again, and do not poll job_status. ` +
 		`Continue other work, or end the turn and wait for the notice. Use job_kill with id ${id} to stop it.`
 	);
+}
+
+/** Splits a text stream into lines. A line longer than MAX_LINE_CHARS is cut into parts. */
+function lineReader(onLine: (line: string) => void) {
+	let rest = "";
+	return {
+		push(chunk: string) {
+			rest += chunk;
+			const parts = rest.split(/\r\n|\n|\r/);
+			rest = parts.pop() ?? "";
+			if (rest.length > MAX_LINE_CHARS) {
+				parts.push(rest);
+				rest = "";
+			}
+			for (const part of parts) onLine(part);
+		},
+		reset() {
+			rest = "";
+		},
+		end() {
+			if (rest) onLine(rest);
+			rest = "";
+		},
+	};
+}
+
+function clamp(value: number | undefined, fallback: number, min: number, max: number): number {
+	if (value === undefined || !Number.isFinite(value)) return fallback;
+	return Math.min(max, Math.max(min, Math.floor(value)));
+}
+
+/** One line of a collapsed notice. */
+interface NoticeItem {
+	kind: "match" | "ok" | "failed" | "killed";
+	title: string;
+	preview?: string;
+}
+
+interface NoticeDetails {
+	items: NoticeItem[];
+}
+
+function exitItem(job: Job): NoticeItem {
+	let kind: NoticeItem["kind"] = "failed";
+	if (job.state === "killed") kind = "killed";
+	else if (job.exitCode === 0 && !job.note) kind = "ok";
+	return { kind, title: `${label(job)} ${stateText(job)}` };
 }
 
 function text(value: string) {
@@ -129,6 +230,9 @@ export default function (pi: ExtensionAPI) {
 	let shuttingDown = false;
 	let spinnerTimer: ReturnType<typeof setInterval> | undefined;
 	let spinnerFrame = 0;
+	let watchCounter = 0;
+	/** Watch notices not yet sent. */
+	const matchQueue: { text: string; item: NoticeItem }[] = [];
 
 	function stopSpinner() {
 		if (spinnerTimer) clearInterval(spinnerTimer);
@@ -148,6 +252,7 @@ export default function (pi: ExtensionAPI) {
 			startedAt: Date.now(),
 			state: "running",
 			reported: false,
+			watches: [],
 			stop: () => {},
 		};
 		jobs.set(id, job);
@@ -160,6 +265,12 @@ export default function (pi: ExtensionAPI) {
 		job.signal = signal;
 		job.note = note;
 		if (job.state === "running") job.state = "exited";
+		// Send the open batches, then end the watches.
+		for (const watch of job.watches) {
+			if (watch.timer) clearTimeout(watch.timer);
+			if (watch.lines.length > 0) queueMatch(job, watch);
+		}
+		job.watches = [];
 		if (job.quiet && !job.reported) {
 			job.reported = true;
 			if (ui?.hasUI) ui.ui.notify(`Background job finished.\n${report(job, 10)}`, "info");
@@ -195,14 +306,25 @@ export default function (pi: ExtensionAPI) {
 		idleTimer = undefined;
 		if (shuttingDown) return;
 		const done = pending();
-		if (done.length === 0) return;
+		const matches = matchQueue.splice(0);
+		if (done.length === 0 && matches.length === 0) return;
 		for (const job of done) job.reported = true;
-		const heading = done.length === 1 ? "Background job finished." : `${done.length} background jobs finished.`;
+		const sections: string[] = [];
+		const items: NoticeItem[] = [...matches.map((m) => m.item), ...done.map(exitItem)];
+		if (matches.length > 0) {
+			const heading = matches.length === 1 ? "Job output matched a watch." : `${matches.length} job watches matched.`;
+			sections.push(`${heading}\n\n${matches.map((m) => m.text).join("\n\n")}`);
+		}
+		if (done.length > 0) {
+			const heading = done.length === 1 ? "Background job finished." : `${done.length} background jobs finished.`;
+			sections.push(`${heading}\n\n${done.map((j) => report(j, NOTICE_TAIL_LINES)).join("\n\n")}`);
+		}
 		pi.sendMessage(
 			{
 				customType: "jobs-notice",
-				content: `${heading}\n\n${done.map((j) => report(j, NOTICE_TAIL_LINES)).join("\n\n")}`,
+				content: sections.join("\n\n"),
 				display: true,
+				details: { items } satisfies NoticeDetails,
 			},
 			{ deliverAs: "steer", triggerTurn },
 		);
@@ -219,25 +341,123 @@ export default function (pi: ExtensionAPI) {
 		idleTimer = setTimeout(() => flush(true), IDLE_DELAY_MS);
 	}
 
-	/** Run a command with bash -c in its own process group. Its output goes to the job log. */
-	function startJob(command: string, cwd: string, quiet: boolean, name?: string): Job {
+	/** Builds a watch. Throws on an invalid pattern. */
+	function createWatch(spec: WatchSpec): Watch {
+		let regex: RegExp;
+		try {
+			regex = new RegExp(spec.pattern, spec.ignoreCase ? "i" : "");
+		} catch (err) {
+			throw new Error(`Invalid watch pattern ${JSON.stringify(spec.pattern)}: ${(err as Error).message}`);
+		}
+		return {
+			id: `w${++watchCounter}`,
+			regex,
+			repeat: spec.repeat ?? false,
+			batchMs: clamp(spec.batchMs, DEFAULT_BATCH_MS, 250, 600000),
+			maxLines: clamp(spec.maxLines, DEFAULT_MAX_LINES, 1, 100),
+			lines: [],
+			extra: 0,
+		};
+	}
+
+	function removeWatch(job: Job, watch: Watch) {
+		if (watch.timer) clearTimeout(watch.timer);
+		watch.timer = undefined;
+		job.watches = job.watches.filter((w) => w !== watch);
+	}
+
+	/** Moves a watch's matched lines into a notice. */
+	function queueMatch(job: Job, watch: Watch) {
+		const parts = [`${label(job)} matched ${describeWatch(watch)}:`, ...watch.lines];
+		if (watch.extra > 0) parts.push(`... ${watch.extra} more matching lines`);
+		parts.push(`log: ${job.logPath}`);
+		const open = watch.repeat && job.state === "running" && job.watches.includes(watch);
+		parts.push(open ? `${watch.id} keeps watching. Use job_unwatch with watch ${watch.id} to stop it.` : `${watch.id} ended.`);
+		const count = watch.lines.length + watch.extra;
+		const item: NoticeItem = {
+			kind: "match",
+			title: `${label(job)} matched ${watch.id}`,
+			preview: count > 1 ? `${watch.lines[0]} (+${count - 1} more)` : watch.lines[0],
+		};
+		watch.lines = [];
+		watch.extra = 0;
+		matchQueue.push({ text: parts.join("\n"), item });
+		armIdleFlush();
+	}
+
+	function matchLine(job: Job, line: string) {
+		if (job.watches.length === 0) return;
+		const clean = line.replace(ANSI, "");
+		for (const watch of [...job.watches]) {
+			if (!watch.regex.test(clean)) continue;
+			if (watch.lines.length < watch.maxLines) watch.lines.push(clean.slice(0, MATCH_LINE_CHARS));
+			else watch.extra++;
+			if (!watch.repeat) {
+				removeWatch(job, watch);
+				queueMatch(job, watch);
+			} else if (!watch.timer) {
+				watch.timer = setTimeout(() => {
+					watch.timer = undefined;
+					queueMatch(job, watch);
+				}, watch.batchMs);
+			}
+		}
+	}
+
+	/**
+	 * Run a command with bash -c in its own process group.
+	 * Its output goes through pi to the job log and the watches.
+	 */
+	function startJob(command: string, cwd: string, quiet: boolean, name?: string, watches: Watch[] = []): Job {
 		const job = newJob(command, cwd, name);
 		job.quiet = quiet;
+		job.watches = watches;
 		const fd = fs.openSync(job.logPath, "a");
+		let fdOpen = true;
+		const write = (value: string) => {
+			if (fdOpen) fs.writeSync(fd, value);
+		};
+		let child: ReturnType<typeof spawn>;
 		try {
-			const child = spawn("/bin/bash", ["-c", command], {
+			child = spawn("/bin/bash", ["-c", command], {
 				cwd,
 				detached: true,
-				stdio: ["ignore", fd, fd],
+				stdio: ["ignore", "pipe", "pipe"],
 			});
-			job.pid = child.pid;
-			child.on("error", (err) => {
-				fs.appendFileSync(job.logPath, `\n[jobs] spawn error: ${err.message}\n`);
-			});
-			child.on("close", (code, signal) => finish(job, code, signal));
-		} finally {
+		} catch (err) {
 			fs.closeSync(fd);
+			jobs.delete(job.id);
+			throw err;
 		}
+		job.pid = child.pid;
+		const readers = [child.stdout, child.stderr].map((stream) => {
+			const reader = lineReader((line) => matchLine(job, line));
+			stream?.setEncoding("utf8");
+			stream?.on("data", (chunk: string) => {
+				write(chunk);
+				if (job.watches.length > 0) reader.push(chunk);
+				else reader.reset();
+			});
+			return reader;
+		});
+		let ended = false;
+		const end = (code: number | null, signal: string | null) => {
+			if (ended) return;
+			ended = true;
+			finish(job, code, signal);
+		};
+		child.on("error", (err) => write(`\n[jobs] spawn error: ${err.message}\n`));
+		// A background child of the command can hold the pipes open after the command exits.
+		// Do not wait for it longer than EXIT_DRAIN_MS.
+		child.on("exit", (code, signal) => {
+			setTimeout(() => end(code, signal), EXIT_DRAIN_MS).unref();
+		});
+		child.on("close", (code, signal) => {
+			for (const reader of readers) reader.end();
+			end(code, signal);
+			fdOpen = false;
+			fs.closeSync(fd);
+		});
 		job.stop = () => {
 			const pid = job.pid;
 			if (pid === undefined) return;
@@ -293,7 +513,10 @@ export default function (pi: ExtensionAPI) {
 		shuttingDown = true;
 		if (idleTimer) clearTimeout(idleTimer);
 		idleTimer = undefined;
-		for (const job of jobs.values()) kill(job);
+		for (const job of jobs.values()) {
+			for (const watch of job.watches) removeWatch(job, watch);
+			kill(job);
+		}
 		stopSpinner();
 		if (ui?.hasUI) ui.ui.setStatus("jobs", undefined);
 		ui = undefined;
@@ -314,7 +537,59 @@ export default function (pi: ExtensionAPI) {
 		return done(`Started ${job.id} (pid ${job.pid ?? "?"}). ${who} when it exits.\nlog: ${job.logPath}`, 0);
 	});
 
+	// ---- notice display ----
+
+	// Collapsed: one line per job. Expanded (ctrl+o): the full text the agent got.
+	pi.registerMessageRenderer<NoticeDetails>("jobs-notice", (message, options, theme) => {
+		const box = new Box(options.outputPad, 1, (t) => theme.bg("customMessageBg", t));
+		const items = message.details?.items;
+		if (options.expanded || !items) {
+			let content = message.content;
+			if (Array.isArray(content)) content = content.map((c) => (c.type === "text" ? c.text : "")).join("\n");
+			box.addChild(new Text(content, 0, 0));
+			return box;
+		}
+		const icons = {
+			match: theme.fg("accent", "◆"),
+			ok: theme.fg("success", "✓"),
+			failed: theme.fg("error", "✗"),
+			killed: theme.fg("warning", "■"),
+		};
+		const lines = items.map((item) => {
+			const preview = item.preview ? theme.fg("dim", `  ${item.preview.slice(0, 120)}`) : "";
+			return `${icons[item.kind]} ${item.title}${preview}`;
+		});
+		lines.push(theme.fg("dim", `(${options.keyText("app.tools.expand")} to expand)`));
+		box.addChild(new Text(lines.join("\n"), 0, 0));
+		return box;
+	});
+
 	// ---- job tools ----
+
+	const watchFields = {
+		pattern: Type.String({
+			description:
+				"JavaScript regular expression without slashes, for example 'ready on port \\d+'. " +
+				"Matched against each output line with ANSI color codes removed.",
+		}),
+		ignoreCase: Type.Optional(Type.Boolean({ description: "Match without regard to case" })),
+		repeat: Type.Optional(
+			Type.Boolean({
+				description:
+					"Keep watching after a match and send batched notices. Default false: one notice on the first match, then the watch ends.",
+			}),
+		),
+		batchMs: Type.Optional(
+			Type.Number({
+				description: `With repeat, collect matches for this many ms after the first one into one notice (default ${DEFAULT_BATCH_MS}, range 250-600000). Raise it for noisy output.`,
+			}),
+		),
+		maxLines: Type.Optional(
+			Type.Number({
+				description: `With repeat, the most matched lines in one notice; the rest are counted (default ${DEFAULT_MAX_LINES}, range 1-100).`,
+			}),
+		),
+	};
 
 	pi.registerTool({
 		name: "job_start",
@@ -325,22 +600,35 @@ export default function (pi: ExtensionAPI) {
 		promptSnippet: "Run a shell command in the background and get a notice when it exits",
 		promptGuidelines: [
 			"Use job_start instead of bash when the user asks for the background. Also use it for a long or endless command, such as a test suite, build, or dev server.",
+			"To learn when a job reaches a state, such as a dev server printing its ready line, give job_start a watch, or add one with job_watch. Use a one-time watch for a state change. Use repeat only for recurring events such as errors, with a specific pattern, because each batch of matches starts a turn.",
 		],
 		parameters: Type.Object({
 			command: Type.String({ description: "Shell command to run with bash -c" }),
 			name: Type.Optional(
-				Type.String({ description: "Short label for the job, for example 'dev server'. Display only; use the job ID to refer to it." }),
+				Type.String({
+					description:
+						"Short descriptive label: an imperative verb phrase in sentence case with no ending period, " +
+						"for example 'Serve the Vite app' or 'Run API tests'. " +
+						"Display only; use the job ID to refer to it.",
+				}),
 			),
 			cwd: Type.Optional(Type.String({ description: "Working directory. Relative paths resolve against the session cwd." })),
+			watch: Type.Optional(
+				Type.Array(Type.Object(watchFields), {
+					description: "Output patterns that send a notice when a line matches, before the job exits",
+				}),
+			),
 		}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			ui = ctx;
 			const cwd = path.resolve(ctx.cwd, params.cwd ?? ".");
 			if (!fs.existsSync(cwd)) throw new Error(`Directory does not exist: ${cwd}`);
 			const name = params.name?.replace(/\s+/g, " ").trim() || undefined;
-			const job = startJob(params.command, cwd, false, name);
+			const watches = (params.watch ?? []).map(createWatch);
+			const job = startJob(params.command, cwd, false, name, watches);
+			const watchLine = watches.length > 0 ? `\nwatches: ${watches.map(describeWatch).join(", ")}` : "";
 			return text(
-				`Started ${job.id}${name ? ` (${name})` : ""} (pid ${job.pid ?? "?"}).\ncwd: ${cwd}\nlog: ${job.logPath}\n${afterStartText(job.id)}`,
+				`Started ${label(job)}, pid ${job.pid ?? "?"}.\ncwd: ${cwd}\nlog: ${job.logPath}${watchLine}\n${afterStartText(job.id, watches.length > 0)}`,
 			);
 		},
 	});
@@ -377,11 +665,54 @@ export default function (pi: ExtensionAPI) {
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			ui = ctx;
 			const job = getJob(params.id);
-			if (job.state !== "running") return text(`${job.id} is not running.\n${summary(job)}`);
+			if (job.state !== "running") return text(`${label(job)} is not running.\n${summary(job)}`);
 			kill(job);
 			// The agent asked for this stop, so it does not need a notice.
 			job.reported = true;
-			return text(`Stopped ${job.id}.`);
+			return text(`Stopped ${label(job)}.`);
+		},
+	});
+
+	pi.registerTool({
+		name: "job_watch",
+		label: "Watch job",
+		description:
+			"Add a watch to a running job. A notice arrives when an output line matches the pattern. " +
+			"Only output after this call is checked; use job_status to see earlier output.",
+		parameters: Type.Object({
+			id: Type.String({ description: "Job ID, for example job1" }),
+			...watchFields,
+		}),
+		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+			ui = ctx;
+			const { id, ...spec } = params;
+			const job = getJob(id);
+			if (job.state !== "running") throw new Error(`${label(job)} is not running.`);
+			if (job.quiet) throw new Error(`${label(job)} is the user's private job.`);
+			const watch = createWatch(spec);
+			job.watches.push(watch);
+			return text(
+				`Watching ${label(job)} with ${describeWatch(watch)}. A notice arrives on a match. Do not poll job_status.`,
+			);
+		},
+	});
+
+	pi.registerTool({
+		name: "job_unwatch",
+		label: "Unwatch job",
+		description: "Remove a watch from a job. Matches not yet sent are dropped.",
+		parameters: Type.Object({
+			watch: Type.String({ description: "Watch ID, for example w1" }),
+		}),
+		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+			ui = ctx;
+			for (const job of jobs.values()) {
+				const watch = job.watches.find((w) => w.id === params.watch);
+				if (!watch) continue;
+				removeWatch(job, watch);
+				return text(`Removed ${watch.id} from ${label(job)}.`);
+			}
+			throw new Error(`No active watch "${params.watch}".`);
 		},
 	});
 
@@ -397,9 +728,9 @@ export default function (pi: ExtensionAPI) {
 				const items = SUBCOMMANDS.filter((s) => s.startsWith(parts[0] ?? "")).map((s) => ({ value: s, label: s }));
 				return items.length > 0 ? items : null;
 			}
-			const items = [...jobs.keys()]
-				.filter((id) => id.startsWith(parts[1] ?? ""))
-				.map((id) => ({ value: `${parts[0]} ${id}`, label: id }));
+			const items = [...jobs.values()]
+				.filter((job) => job.id.startsWith(parts[1] ?? ""))
+				.map((job) => ({ value: `${parts[0]} ${job.id}`, label: label(job) }));
 			return items.length > 0 ? items : null;
 		},
 		handler: async (args, ctx) => {
@@ -414,9 +745,9 @@ export default function (pi: ExtensionAPI) {
 					const job = getJob(id);
 					if (job.state === "running") {
 						kill(job);
-						ctx.ui.notify(`Stopped ${id}.`, "info");
+						ctx.ui.notify(`Stopped ${label(job)}.`, "info");
 					} else {
-						ctx.ui.notify(`${id} is not running.`, "warning");
+						ctx.ui.notify(`${label(job)} is not running.`, "warning");
 					}
 				} else {
 					ctx.ui.notify("Usage: /jobs [list | log <id> | kill <id>]", "warning");
