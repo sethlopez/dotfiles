@@ -57,6 +57,14 @@ check "renamed file: new link" "$([ -L "$HOME/.config/git/attributes" ] && echo 
 check "renamed file: old cleared" "$([ -e "$HOME/.config/git/ignore" ] && echo stale || echo n)" "n"
 
 fresh
+mkdir -p "$R"/tmux/dot-config/tmux
+echo "set -g mouse on" >"$R"/tmux/dot-config/tmux/tmux.conf
+"$DOT" install -q
+mv "$R"/git/dot-config/git/ignore "$R"/git/dot-config/git/attributes
+out="$("$DOT" doctor 2>&1)"
+check "shared dir: stale link reported once" "$(echo "$out" | grep -c '/.config/git/ignore: stale link')" "1"
+
+fresh
 "$DOT" install -q
 rm "$HOME/.zshrc"
 echo "hand edited" >"$HOME/.zshrc"

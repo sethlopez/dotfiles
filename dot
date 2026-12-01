@@ -443,13 +443,24 @@ plan_contents() {
 
         if [[ -d "${path}" && ! -L "${path}" ]]; then
             plan_dir "${TARGET_PATH}"
-            [[ ${top} -eq 1 ]] && SCAN_DIRS+=("${TARGET_PATH}")
+            [[ ${top} -eq 1 ]] && add_scan_dir "${TARGET_PATH}"
         else
             plan_link "${package}" "${TARGET_PATH}" "${path}"
             [[ ${top} -eq 1 ]] && SCAN_ROOT=1
         fi
     done < <(find "${DOTFILES}/${package}" -mindepth 1 -print | sort)
 
+    return 0
+}
+
+# Packages can share a root directory, such as ~/.config. Scanning it once per
+# package would report each stale link once per package.
+add_scan_dir() {
+    local dir="$1" existing
+    for existing in ${SCAN_DIRS[@]+"${SCAN_DIRS[@]}"}; do
+        [[ "${existing}" == "${dir}" ]] && return 0
+    done
+    SCAN_DIRS+=("${dir}")
     return 0
 }
 
