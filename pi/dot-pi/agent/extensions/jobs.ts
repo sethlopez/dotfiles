@@ -2,7 +2,7 @@
  * Background jobs.
  *
  * Tools: job_start, job_status, job_kill, job_watch, job_unwatch.
- * Command: /jobs.
+ * Command: /jobs. Without arguments, it toggles a widget above the input box that lists the running jobs.
  *
  * job_start runs a shell command in the background and returns at once.
  * The agent may give the job a name. The name is display text only; the job ID is the handle.
@@ -26,6 +26,8 @@
  * - job_status on an exited job cancels its notice, because the agent already saw the result.
  *
  * session_shutdown stops all running jobs. A job does not continue after pi exits or reloads.
+ * session_start removes finished jobs, so each session starts with an empty list.
+ * `/jobs clear` removes finished jobs whose notice was sent. Log files stay on disk.
  */
 
 import { spawn } from "node:child_process";
@@ -33,8 +35,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Box, Text } from "@earendil-works/pi-tui";
+import { truncateToWidth } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
+import { type NoticeDetails, type NoticeRow, type NoticeStatus, renderNotice } from "./lib/notice.ts";
 
 const NOTICE_TAIL_LINES = 30;
 const IDLE_DELAY_MS = 250;
@@ -198,22 +201,25 @@ function clamp(value: number | undefined, fallback: number, min: number, max: nu
 	return Math.min(max, Math.max(min, Math.floor(value)));
 }
 
-/** One line of a collapsed notice. */
-interface NoticeItem {
-	kind: "match" | "ok" | "failed" | "killed";
-	title: string;
-	preview?: string;
-}
-
-interface NoticeDetails {
-	items: NoticeItem[];
-}
-
-function exitItem(job: Job): NoticeItem {
-	let kind: NoticeItem["kind"] = "failed";
-	if (job.state === "killed") kind = "killed";
-	else if (job.exitCode === 0 && !job.note) kind = "ok";
-	return { kind, title: `${label(job)} ${stateText(job)}` };
+/** A notice row for a job that ended. */
+function exitRow(job: Job): NoticeRow {
+	let status: NoticeStatus = "failed";
+	if (job.state === "killed") status = "killed";
+	else if (job.exitCode === 0 && !job.note) status = "ok";
+	const out = tail(job.logPath, NOTICE_TAIL_LINES);
+	return {
+		status,
+		title: label(job),
+		secondary: [stateText(job)],
+		meta: [
+			`command: ${job.command}`,
+			`cwd: ${job.cwd}`,
+			...(job.pid === undefined ? [] : [`pid: ${job.pid}`]),
+			`log: ${job.logPath}`,
+		],
+		outputLabel: out ? `last ${NOTICE_TAIL_LINES} lines` : "no output",
+		output: out ? out.split("\n") : [],
+	};
 }
 
 function text(value: string) {
@@ -232,7 +238,52 @@ export default function (pi: ExtensionAPI) {
 	let spinnerFrame = 0;
 	let watchCounter = 0;
 	/** Watch notices not yet sent. */
-	const matchQueue: { text: string; item: NoticeItem }[] = [];
+	const matchQueue: { text: string; row: NoticeRow }[] = [];
+
+	let widgetOn = false;
+	let renderWidget: (() => void) | undefined;
+
+	/** One row per running job: spinner, label, then dim run time, watch count, and command. */
+	function showWidget() {
+		if (!ui?.hasUI) return;
+		ui.ui.setWidget("jobs", (tui, theme) => {
+			renderWidget = () => tui.requestRender();
+			return {
+				render(width: number): string[] {
+					const frame = blue(SPINNER_FRAMES[spinnerFrame % SPINNER_FRAMES.length]);
+					const now = Date.now();
+					return [...jobs.values()]
+						.filter((job) => job.state === "running")
+						.map((job) => {
+							const parts = [formatDuration(now - job.startedAt)];
+							const watches = job.watches.length;
+							if (watches > 0) parts.push(`${watches} ${watches === 1 ? "watch" : "watches"}`);
+							parts.push(job.command.replace(/\s+/g, " ").trim());
+							const row = `${frame} ${label(job)}${theme.fg("dim", `  ${parts.join("  ")}`)}`;
+							return truncateToWidth(row, width, theme.fg("dim", "…"));
+						});
+				},
+				invalidate() {},
+				dispose() {
+					renderWidget = undefined;
+				},
+			};
+		});
+	}
+
+	function toggleWidget(ctx: ExtensionContext) {
+		widgetOn = !widgetOn;
+		if (!widgetOn) return hideWidget();
+		showWidget();
+		if (![...jobs.values()].some((job) => job.state === "running")) {
+			ctx.ui.notify("No jobs are running. The jobs widget shows them when they start.", "info");
+		}
+	}
+
+	function hideWidget() {
+		renderWidget = undefined;
+		if (ui?.hasUI) ui.ui.setWidget("jobs", undefined);
+	}
 
 	function stopSpinner() {
 		if (spinnerTimer) clearInterval(spinnerTimer);
@@ -281,6 +332,7 @@ export default function (pi: ExtensionAPI) {
 	function updateStatus() {
 		if (!ui?.hasUI) return;
 		const running = [...jobs.values()].filter((j) => j.state === "running").length;
+		renderWidget?.();
 		if (running === 0) {
 			stopSpinner();
 			ui.ui.setStatus("jobs", undefined);
@@ -310,7 +362,7 @@ export default function (pi: ExtensionAPI) {
 		if (done.length === 0 && matches.length === 0) return;
 		for (const job of done) job.reported = true;
 		const sections: string[] = [];
-		const items: NoticeItem[] = [...matches.map((m) => m.item), ...done.map(exitItem)];
+		const rows: NoticeRow[] = [...matches.map((m) => m.row), ...done.map(exitRow)];
 		if (matches.length > 0) {
 			const heading = matches.length === 1 ? "Job output matched a watch." : `${matches.length} job watches matched.`;
 			sections.push(`${heading}\n\n${matches.map((m) => m.text).join("\n\n")}`);
@@ -324,7 +376,7 @@ export default function (pi: ExtensionAPI) {
 				customType: "jobs-notice",
 				content: sections.join("\n\n"),
 				display: true,
-				details: { items } satisfies NoticeDetails,
+				details: { rows } satisfies NoticeDetails,
 			},
 			{ deliverAs: "steer", triggerTurn },
 		);
@@ -374,14 +426,24 @@ export default function (pi: ExtensionAPI) {
 		const open = watch.repeat && job.state === "running" && job.watches.includes(watch);
 		parts.push(open ? `${watch.id} keeps watching. Use job_unwatch with watch ${watch.id} to stop it.` : `${watch.id} ended.`);
 		const count = watch.lines.length + watch.extra;
-		const item: NoticeItem = {
-			kind: "match",
-			title: `${label(job)} matched ${watch.id}`,
-			preview: count > 1 ? `${watch.lines[0]} (+${count - 1} more)` : watch.lines[0],
+		const row: NoticeRow = {
+			status: "match",
+			title: label(job),
+			secondary: [
+				`matched ${watch.id}`,
+				count > 1 ? `${watch.lines[0]} (+${count - 1} more)` : (watch.lines[0] ?? ""),
+			],
+			meta: [
+				`watch: ${describeWatch(watch)}`,
+				open ? `${watch.id} keeps watching` : `${watch.id} ended`,
+				`log: ${job.logPath}`,
+			],
+			outputLabel: "matched lines",
+			output: [...watch.lines, ...(watch.extra > 0 ? [`... ${watch.extra} more matching lines`] : [])],
 		};
 		watch.lines = [];
 		watch.extra = 0;
-		matchQueue.push({ text: parts.join("\n"), item });
+		matchQueue.push({ text: parts.join("\n"), row });
 		armIdleFlush();
 	}
 
@@ -492,7 +554,10 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_start", async (_event, ctx) => {
 		shuttingDown = false;
+		// Jobs from an earlier session ended at session_shutdown. Their notices belong to that session.
+		removeFinished(true);
 		ui = ctx;
+		if (widgetOn) showWidget();
 		updateStatus();
 	});
 
@@ -518,6 +583,7 @@ export default function (pi: ExtensionAPI) {
 			kill(job);
 		}
 		stopSpinner();
+		hideWidget();
 		if (ui?.hasUI) ui.ui.setStatus("jobs", undefined);
 		ui = undefined;
 	});
@@ -539,30 +605,8 @@ export default function (pi: ExtensionAPI) {
 
 	// ---- notice display ----
 
-	// Collapsed: one line per job. Expanded (ctrl+o): the full text the agent got.
-	pi.registerMessageRenderer<NoticeDetails>("jobs-notice", (message, options, theme) => {
-		const box = new Box(options.outputPad, 1, (t) => theme.bg("customMessageBg", t));
-		const items = message.details?.items;
-		if (options.expanded || !items) {
-			let content = message.content;
-			if (Array.isArray(content)) content = content.map((c) => (c.type === "text" ? c.text : "")).join("\n");
-			box.addChild(new Text(content, 0, 0));
-			return box;
-		}
-		const icons = {
-			match: theme.fg("accent", "◆"),
-			ok: theme.fg("success", "✓"),
-			failed: theme.fg("error", "✗"),
-			killed: theme.fg("warning", "■"),
-		};
-		const lines = items.map((item) => {
-			const preview = item.preview ? theme.fg("dim", `  ${item.preview.slice(0, 120)}`) : "";
-			return `${icons[item.kind]} ${item.title}${preview}`;
-		});
-		lines.push(theme.fg("dim", `(${options.keyText("app.tools.expand")} to expand)`));
-		box.addChild(new Text(lines.join("\n"), 0, 0));
-		return box;
-	});
+	// The shared notice look in lib/notice.ts.
+	pi.registerMessageRenderer("jobs-notice", renderNotice);
 
 	// ---- job tools ----
 
@@ -718,10 +762,25 @@ export default function (pi: ExtensionAPI) {
 
 	// ---- /jobs ----
 
-	const SUBCOMMANDS = ["list", "log", "kill"];
+	const SUBCOMMANDS = ["list", "log", "kill", "clear"];
+
+	/** Removes finished jobs whose notice is not pending, and returns how many it removed. */
+	function removeFinished(includePending: boolean): number {
+		const done = [...jobs.values()].filter((job) => job.state !== "running" && (includePending || job.reported));
+		for (const job of done) jobs.delete(job.id);
+		return done.length;
+	}
+
+	/** Removes finished jobs. A job with a notice not yet sent stays until the notice goes out. */
+	function clearFinished(): string {
+		const removed = removeFinished(false);
+		const kept = [...jobs.values()].filter((job) => job.state !== "running").length;
+		const keptText = kept > 0 ? ` Kept ${kept} with a notice not yet sent.` : "";
+		return `Cleared ${removed} finished ${removed === 1 ? "job" : "jobs"}.${keptText}`;
+	}
 
 	pi.registerCommand("jobs", {
-		description: "Background jobs: /jobs [list | log <id> | kill <id>]",
+		description: "Background jobs: /jobs toggles the running jobs widget; /jobs [list | log <id> | kill <id> | clear]",
 		getArgumentCompletions: (prefix: string) => {
 			const parts = prefix.split(/\s+/);
 			if (parts.length <= 1) {
@@ -735,10 +794,14 @@ export default function (pi: ExtensionAPI) {
 		},
 		handler: async (args, ctx) => {
 			ui = ctx;
-			const [sub = "list", id] = args.trim().split(/\s+/).filter(Boolean);
+			const [sub, id] = args.trim().split(/\s+/).filter(Boolean);
 			try {
-				if (sub === "list") {
+				if (sub === undefined) {
+					toggleWidget(ctx);
+				} else if (sub === "list") {
 					ctx.ui.notify(jobs.size === 0 ? "No jobs." : [...jobs.values()].map(summary).join("\n"), "info");
+				} else if (sub === "clear") {
+					ctx.ui.notify(clearFinished(), "info");
 				} else if (sub === "log" && id) {
 					ctx.ui.notify(report(getJob(id), 20), "info");
 				} else if (sub === "kill" && id) {
@@ -750,7 +813,7 @@ export default function (pi: ExtensionAPI) {
 						ctx.ui.notify(`${label(job)} is not running.`, "warning");
 					}
 				} else {
-					ctx.ui.notify("Usage: /jobs [list | log <id> | kill <id>]", "warning");
+					ctx.ui.notify("Usage: /jobs [list | log <id> | kill <id> | clear]. /jobs alone toggles the widget.", "warning");
 				}
 			} catch (err) {
 				ctx.ui.notify((err as Error).message, "error");
