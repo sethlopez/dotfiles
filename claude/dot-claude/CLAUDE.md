@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-@~/.config/agents/AGENTS.md
+@~/.agents/AGENTS.md
 
 Rules for Claude Code, layered on top of the global instructions imported above.
 
