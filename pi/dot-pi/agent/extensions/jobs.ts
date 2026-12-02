@@ -1,8 +1,9 @@
 /**
  * Background jobs.
  *
- * Tools: job_start, job_status, job_kill, job_watch, job_unwatch.
+ * Tools: job_start, job_status, job_kill, job_watch, job_unwatch, and a replacement for the bash tool.
  * Command: /jobs. Without arguments, it toggles a widget above the input box that lists the running jobs.
+ * Shortcut: alt+j moves the running bash commands to the background.
  *
  * job_start runs a shell command in the background and returns at once.
  * The agent may give the job a name. The name is display text only; the job ID is the handle.
@@ -14,6 +15,13 @@
  * A repeat watch collects matches for batchMs after the first one, then sends them in one notice.
  * Watches end when the job ends. job_unwatch removes one early.
  * Output goes through pi, which writes the log and checks the watches.
+ *
+ * The bash replacement is pi's own bash tool and shell backend, so pi still spawns and kills the
+ * command. When a command runs longer than `jobs.autoBackgroundSeconds` in settings.json (default 30,
+ * 0 turns it off), or the user presses alt+j, the command becomes a job and the tool returns at once.
+ * The result tells the agent not to run the command again and to wait for the notice.
+ * A bash call from another tool, such as a codemode script, never moves, because the script needs
+ * the real result.
  *
  * The user's `!&command` starts a job the same way, and its notice goes to the agent.
  * `!!&command` shows its notice to the user only, because `!!` keeps output away from the agent.
@@ -34,7 +42,14 @@ import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { StringDecoder } from "node:string_decoder";
+import {
+	type BashOperations,
+	createBashToolDefinition,
+	createLocalBashOperations,
+	type ExtensionAPI,
+	type ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { type NoticeDetails, type NoticeRow, type NoticeStatus, renderNotice } from "./lib/notice.ts";
@@ -51,6 +66,10 @@ const MAX_LINE_CHARS = 64 * 1024;
 const MATCH_LINE_CHARS = 300;
 const DEFAULT_BATCH_MS = 2000;
 const DEFAULT_MAX_LINES = 10;
+const DEFAULT_AUTO_BACKGROUND_SECONDS = 30;
+const MOVE_SHORTCUT = "alt+j";
+/** Output kept in memory while a bash command runs, so a moved job log starts with it. */
+const PRE_MOVE_BUFFER_BYTES = 2 * 1024 * 1024;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matches ANSI escape codes.
 const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 
@@ -101,6 +120,15 @@ interface Job {
 	quiet?: boolean;
 	watches: Watch[];
 	stop: () => void;
+}
+
+/** Why a bash command moved to the background. */
+type MoveReason = { by: "timer"; seconds: number } | { by: "user" };
+
+/** A running bash call that can still move to the background. */
+interface Movable {
+	command: string;
+	move: (reason: MoveReason) => Job;
 }
 
 function formatDuration(ms: number): string {
@@ -222,6 +250,10 @@ function exitRow(job: Job): NoticeRow {
 	};
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function text(value: string) {
 	return { content: [{ type: "text" as const, text: value }], details: undefined };
 }
@@ -237,6 +269,10 @@ export default function (pi: ExtensionAPI) {
 	let spinnerTimer: ReturnType<typeof setInterval> | undefined;
 	let spinnerFrame = 0;
 	let watchCounter = 0;
+	/** Running bash calls that can still move to the background. */
+	const movables = new Set<Movable>();
+	/** Tool call IDs that another tool, such as codemode, made. */
+	const nestedCalls = new Set<string>();
 	/** Watch notices not yet sent. */
 	const matchQueue: { text: string; row: NoticeRow }[] = [];
 
@@ -603,6 +639,189 @@ export default function (pi: ExtensionAPI) {
 		return done(`Started ${job.id} (pid ${job.pid ?? "?"}). ${who} when it exits.\nlog: ${job.logPath}`, 0);
 	});
 
+	// ---- bash replacement ----
+
+	function autoBackgroundSeconds(): number {
+		const value = (pi.getSettings() as { jobs?: { autoBackgroundSeconds?: unknown } }).jobs?.autoBackgroundSeconds;
+		return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : DEFAULT_AUTO_BACKGROUND_SECONDS;
+	}
+
+	pi.on("tool_execution_start", async (event) => {
+		if (event.parentToolCallId) nestedCalls.add(event.toolCallId);
+	});
+
+	pi.on("tool_execution_end", async (event) => {
+		nestedCalls.delete(event.toolCallId);
+	});
+
+	/**
+	 * Shell operations for one bash call. They wrap pi's local shell backend, which spawns the command
+	 * and kills its process tree, and give it a private abort signal.
+	 * A movable call registers in `movables`. Moving it turns the command into a job and resolves exec
+	 * at once, so the bash tool returns while the command keeps running. `state` then holds the job.
+	 */
+	function movableOperations(command: string, shellPath: string | undefined, autoSeconds: number | undefined, movable: boolean) {
+		const local = createLocalBashOperations({ shellPath });
+		const state: { job?: Job; reason?: MoveReason } = {};
+		const operations: BashOperations = {
+			exec: (shellCommand, cwd, { onData, signal, timeout, env }) => {
+				const inner = new AbortController();
+				const forwardAbort = () => inner.abort();
+				if (signal?.aborted) inner.abort();
+				else signal?.addEventListener("abort", forwardAbort, { once: true });
+
+				const startedAt = Date.now();
+				const buffered: Buffer[] = [];
+				let bufferedBytes = 0;
+				let logFd: number | undefined;
+				const decoder = new StringDecoder("utf8");
+				const reader = lineReader((line) => {
+					if (state.job) matchLine(state.job, line);
+				});
+				const handleData = (data: Buffer) => {
+					const job = state.job;
+					if (job) {
+						if (logFd !== undefined) fs.writeSync(logFd, data);
+						const chunk = decoder.write(data);
+						if (job.watches.length > 0) reader.push(chunk);
+						else reader.reset();
+						return;
+					}
+					onData(data);
+					if (!movable) return;
+					buffered.push(data);
+					bufferedBytes += data.length;
+					while (bufferedBytes > PRE_MOVE_BUFFER_BYTES && buffered.length > 1) {
+						bufferedBytes -= buffered.shift()?.length ?? 0;
+					}
+				};
+
+				const run = local.exec(shellCommand, cwd, { onData: handleData, signal: inner.signal, timeout, env });
+				if (!movable) return run.finally(() => signal?.removeEventListener("abort", forwardAbort));
+
+				return new Promise((resolve, reject) => {
+					let timer: ReturnType<typeof setTimeout> | undefined;
+					const entry: Movable = { command, move: (reason) => move(reason) };
+					const cleanup = () => {
+						if (timer) clearTimeout(timer);
+						signal?.removeEventListener("abort", forwardAbort);
+						movables.delete(entry);
+					};
+					const move = (reason: MoveReason): Job => {
+						if (state.job) return state.job;
+						cleanup();
+						const job = newJob(command, cwd, undefined);
+						job.startedAt = startedAt;
+						job.stop = () => inner.abort();
+						const fd = fs.openSync(job.logPath, "a");
+						logFd = fd;
+						for (const chunk of buffered) fs.writeSync(fd, chunk);
+						buffered.length = 0;
+						state.job = job;
+						state.reason = reason;
+						const end = (exitCode: number | null, signalName: string | null, note?: string) => {
+							reader.push(decoder.end());
+							reader.end();
+							logFd = undefined;
+							fs.closeSync(fd);
+							finish(job, exitCode, signalName, note);
+						};
+						run.then(
+							(result) => end(result.exitCode, null),
+							(err: Error) => {
+								if (err.message === "aborted") end(null, "SIGKILL");
+								else if (err.message.startsWith("timeout:")) {
+									const [, seconds] = err.message.split(":");
+									end(null, null, `timed out after ${seconds}s`);
+								} else end(null, null, `failed: ${err.message}`);
+							},
+						);
+						updateStatus();
+						// pi's bash tool returns now, with the output so far.
+						resolve({ exitCode: 0 });
+						return job;
+					};
+					movables.add(entry);
+					if (autoSeconds !== undefined) timer = setTimeout(() => move({ by: "timer", seconds: autoSeconds }), autoSeconds * 1000);
+					run.then(
+						(result) => {
+							if (state.job) return;
+							cleanup();
+							resolve(result);
+						},
+						(err) => {
+							if (state.job) return;
+							cleanup();
+							reject(err);
+						},
+					);
+				});
+			},
+		};
+		return { operations, state };
+	}
+
+	// pi.getSettings() throws during extension load, so the definition built here only supplies the
+	// description, schema, prompt text, and renderers. Each call builds a fresh one with the settings.
+	const baseBash = createBashToolDefinition(process.cwd());
+	pi.registerTool({
+		...baseBash,
+		// pi does not copy prompt metadata to a replaced tool, so the spread carries it.
+		async execute(toolCallId, params, signal, onUpdate, ctx) {
+			ui = ctx;
+			const settings = pi.getSettings() as { shellPath?: string; shellCommandPrefix?: string };
+			const nested = toolCallId.includes("/") || nestedCalls.has(toolCallId);
+			const seconds = autoBackgroundSeconds();
+			const autoSeconds = seconds > 0 && !nested ? seconds : undefined;
+			const { operations, state } = movableOperations(params.command, settings.shellPath, autoSeconds, !nested);
+			const bash = createBashToolDefinition(ctx.cwd, {
+				operations,
+				shellPath: settings.shellPath,
+				commandPrefix: settings.shellCommandPrefix,
+			});
+			const result = await bash.execute(toolCallId, params, signal, onUpdate, ctx);
+			const job = state.job;
+			if (!job || !state.reason) return result;
+			const partial = result.content
+				.map((c) => (c.type === "text" ? c.text : ""))
+				.join("")
+				.replace(/^\(no output\)$/, "")
+				.trimEnd();
+			const why =
+				state.reason.by === "timer"
+					? `The command was still running after ${state.reason.seconds}s, so it moved to the background as ${job.id}. It is still running.`
+					: `The user moved the command to the background as ${job.id}. It is still running.`;
+			const status = [
+				...(partial ? ["The output above is the output so far."] : []),
+				why,
+				`log: ${job.logPath}`,
+				afterStartText(job.id, false),
+			].join("\n");
+			const output = partial ? `${partial}\n\n${status}` : status;
+			return {
+				...result,
+				content: [{ type: "text" as const, text: output }],
+				...(isObject(result.structuredContent)
+					? { structuredContent: { ...result.structuredContent, output, wall_time_seconds: (Date.now() - job.startedAt) / 1000 } }
+					: {}),
+			};
+		},
+	});
+
+	pi.registerShortcut(MOVE_SHORTCUT, {
+		description: "Move the running bash commands to the background",
+		handler: async (ctx) => {
+			ui = ctx;
+			const entries = [...movables];
+			if (entries.length === 0) {
+				ctx.ui.notify("No bash command is running. Commands from a codemode script cannot move.", "info");
+				return;
+			}
+			const moved = entries.map((entry) => entry.move({ by: "user" }));
+			ctx.ui.notify(`Moved to the background: ${moved.map((job) => job.id).join(", ")}.`, "info");
+		},
+	});
+
 	// ---- notice display ----
 
 	// The shared notice look in lib/notice.ts.
@@ -799,7 +1018,13 @@ export default function (pi: ExtensionAPI) {
 				if (sub === undefined) {
 					toggleWidget(ctx);
 				} else if (sub === "list") {
-					ctx.ui.notify(jobs.size === 0 ? "No jobs." : [...jobs.values()].map(summary).join("\n"), "info");
+					const seconds = autoBackgroundSeconds();
+					const auto =
+						seconds > 0
+							? `bash moves commands to the background after ${seconds}s, or on ${MOVE_SHORTCUT}.`
+							: `bash auto-background is off. ${MOVE_SHORTCUT} still moves commands.`;
+					const list = jobs.size === 0 ? "No jobs." : [...jobs.values()].map(summary).join("\n");
+					ctx.ui.notify(`${list}\n${auto}`, "info");
 				} else if (sub === "clear") {
 					ctx.ui.notify(clearFinished(), "info");
 				} else if (sub === "log" && id) {
