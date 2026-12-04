@@ -1,9 +1,9 @@
 /**
- * Suggested commands.
+ * Ask the user to run commands.
  *
- * Tool: suggest_commands. Keys: alt+i, alt+s, alt+c.
+ * Tool: ask_user_to_run. Keys: alt+i, alt+s, alt+c.
  *
- * suggest_commands puts shell commands in a queue for the user. Each call replaces the queue, and an
+ * ask_user_to_run puts shell commands in a queue for the user. Each call replaces the queue, and an
  * empty list clears it without a turn.
  * A widget above the input box shows the next command. alt+i puts it in the input box as
  * `!command`, alt+s skips it, and alt+c clears the queue. The user runs the command with Enter.
@@ -23,7 +23,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { type NoticeDetails, type NoticeRow, renderNotice } from "./lib/notice.ts";
 
-const WIDGET = "suggest-commands";
+const WIDGET = "ask-user-to-run";
 const MAX_COMMANDS = 10;
 const IDLE_DELAY_MS = 250;
 
@@ -142,7 +142,7 @@ export default function (pi: ExtensionAPI) {
 		if (idleTimer) clearTimeout(idleTimer);
 		idleTimer = setTimeout(() => {
 			idleTimer = undefined;
-			pi.sendMessage({ customType: "suggest-commands", ...next, display: true }, { triggerTurn: true });
+			pi.sendMessage({ customType: "ask-user-to-run", ...next, display: true }, { triggerTurn: true });
 		}, IDLE_DELAY_MS);
 	}
 
@@ -188,7 +188,7 @@ export default function (pi: ExtensionAPI) {
 		if (event.messageType !== "user") return undefined;
 		if (!queue.some((item) => item.status !== "queued" && !item.reported)) return undefined;
 		const progress = buildReport(`Command queue: ${remainingCount(queue)} of ${queue.length} remain.`);
-		return { message: { customType: "suggest-commands", ...progress, display: true } };
+		return { message: { customType: "ask-user-to-run", ...progress, display: true } };
 	});
 
 	pi.on("user_bash", async (event, ctx) => {
@@ -213,7 +213,7 @@ export default function (pi: ExtensionAPI) {
 						const remaining = remainingCount(queue);
 						if (remaining > 0) {
 							report(
-								`A queued command failed. ${remaining} ${remaining === 1 ? "command remains" : "commands remain"} in the queue. To change ${remaining === 1 ? "it" : "them"}, call suggest_commands.`,
+								`A queued command failed. ${remaining} ${remaining === 1 ? "command remains" : "commands remain"} in the queue. To change ${remaining === 1 ? "it" : "them"}, call ask_user_to_run.`,
 							);
 							return result;
 						}
@@ -226,13 +226,13 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerShortcut("alt+i", {
-		description: "Insert the next suggested command",
+		description: "Insert the next queued command",
 		handler: async (ctx) => {
 			ui = ctx;
 			const index = next();
 			if (index < 0) return;
 			if (ctx.ui.getEditorText().trim()) {
-				ctx.ui.notify("Clear the input box before you insert a suggested command.", "warning");
+				ctx.ui.notify("Clear the input box before you insert a queued command.", "warning");
 				return;
 			}
 			ctx.ui.setEditorText(`!${queue[index].command}`);
@@ -241,7 +241,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerShortcut("alt+s", {
-		description: "Skip the next suggested command",
+		description: "Skip the next queued command",
 		handler: async (ctx) => {
 			ui = ctx;
 			const index = next();
@@ -253,7 +253,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerShortcut("alt+c", {
-		description: "Clear the suggested command queue",
+		description: "Clear the command queue",
 		handler: async (ctx) => {
 			ui = ctx;
 			if (next() < 0) return;
@@ -265,19 +265,21 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	// The shared notice look in lib/notice.ts.
-	pi.registerMessageRenderer("suggest-commands", renderNotice);
+	pi.registerMessageRenderer("ask-user-to-run", renderNotice);
 
 	pi.registerTool({
-		name: "suggest_commands",
-		label: "Suggest commands",
+		name: "ask_user_to_run",
+		label: "Ask user to run",
 		description:
-			"Queue shell commands for the user. The user runs them in order, and you get the results when the queue ends. " +
+			"Ask the user to run shell commands. They appear in a queue above the input box. " +
+			"The user runs them in order, and you get the exit codes when the queue ends. " +
 			"An empty list clears the queue. " +
 			"A command has no terminal input, so a password prompt, such as sudo, does not work. " +
 			"Pipe a secret from an external source, and do not print it.",
-		promptSnippet: "Queue shell commands for the user to run",
+		promptSnippet: "Ask the user to run shell commands (instead of listing them in your reply)",
 		promptGuidelines: [
-			"Use suggest_commands when the user must run a command, for example a command that only the user may run.",
+			"When the user should run a command — one you may not run, one that needs their approval, or a follow-up step after your work — call ask_user_to_run instead of writing the command in your reply. Then end the turn.",
+			"Only write a command in your reply for the user to run when it needs terminal input (sudo, login prompts) or the UI is not interactive.",
 		],
 		parameters: Type.Object({
 			commands: Type.Array(
@@ -290,7 +292,7 @@ export default function (pi: ExtensionAPI) {
 		}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			ui = ctx;
-			if (!ctx.hasUI) throw new Error("suggest_commands needs the interactive UI. Show the commands in your reply.");
+			if (!ctx.hasUI) throw new Error("ask_user_to_run needs the interactive UI. Show the commands in your reply.");
 			const items: Item[] = params.commands.map((c) => ({
 				command: c.command.trim().replace(/^!+/, ""),
 				label: c.label?.trim() || undefined,
@@ -320,9 +322,9 @@ export default function (pi: ExtensionAPI) {
 		renderCall(args, theme, context) {
 			const commands = Array.isArray(args.commands) ? args.commands : [];
 			if (commands.length === 0 && context.argsComplete) {
-				return new Text(theme.fg("toolTitle", theme.bold("Cleared suggested commands")), 0, 0);
+				return new Text(theme.fg("toolTitle", theme.bold("Cleared commands to run")), 0, 0);
 			}
-			let content = theme.fg("toolTitle", theme.bold("Suggested commands"));
+			let content = theme.fg("toolTitle", theme.bold("Commands to run"));
 			commands.forEach((c, i) => {
 				if (!c?.command) return;
 				// The label leads, as in the notice rows.
