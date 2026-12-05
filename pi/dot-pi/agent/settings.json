@@ -25,7 +25,8 @@
     "npm:pi-agent-browser-native",
     "https://github.com/cathrynlavery/diagram-design",
     "https://github.com/earendil-works/pi-claude-code",
-    "npm:@tintinweb/pi-subagents"
+    "npm:@tintinweb/pi-subagents",
+    "~/projects/pi-mem"
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-mcp-adapter\",\"scope\":\"user\"}": "7.0.1",
