@@ -1,169 +1,115 @@
 ---
 name: spec
-description: Interview-driven specification writing for features, changes, refactors, migrations, and other significant work. Produces dated, token-efficient specs that reference existing ADRs.
+description: "Write or revise a spec: what a change does, why, and how to verify it. Use when the user asks for one. Before a change where a wrong assumption is costly (unclear requirements, multi-module or multi-session work, data or API changes, migrations, large refactors, bugs needing design), offer one once per change; not for small changes. To draw out requirements first, use `spec-interview`."
 ---
 
-# Specification Writing
+# Spec
 
-Guide the user through a structured interview to capture requirements for a significant change, then synthesize their answers into a **draft spec** that the user will refine.
+A spec defines one change precisely enough to implement and verify without asking the author.
 
-## Principles
+## Lifecycle
 
-- **Starting point, not final draft**: The goal is to scaffold a spec the user will edit. Capture enough to flesh out the template; don't aim for exhaustive completeness.
-- **Human-driven content**: The spec reflects the user's answers. Summarize and expand only when it improves clarity.
-- **Human-finished document**: The user is responsible for editing the draft to add details, refine acceptance criteria, and ensure completeness.
-- **Token-efficient output**: Concise but human-readable. No arrows replacing words, no unusual abbreviations.
-- **Context-frugal process**: Minimize what you read into context. List filenames; read contents only when confirmed relevant.
-- **ADR-aware**: Surface relevant architectural decisions without duplicating their purpose.
+A spec is temporary: it is deleted when the work is done, and the code, tests, and ADRs become the record.
 
----
+- Nothing permanent (code, docs, ADRs, commit messages) links to a spec.
+- Decisions that must outlive the work go under Potential ADRs.
+- The spec says what and why. How the work is split into tasks belongs in the plan (`plan` skill).
 
-## Phase 1: Discovery
+## Location
 
-Before starting the interview:
+Check for an existing spec first. Otherwise use the first that applies:
 
-1. **Locate spec directory**
-   ```bash
-   # Check common locations
-   ls -d docs/specs docs/specifications specs 2>/dev/null | head -1
-   ```
-   If none exist, default to `docs/specs/` (create during output phase).
+1. Where the user or project instructions say.
+2. Where the project already keeps specs.
+3. Default: `.local/work/<slug>/spec.md`, with a lowercase, hyphenated slug. Confirm it with the user. If `git check-ignore -q .local/` exits 1, ask before adding `.local/` to the project's `.gitignore`.
 
-2. **Scan for ADRs (filenames only)**
-   ```bash
-   # List ADR filenames — do NOT read contents
-   find . -type f -name "*.md" \( -path "*/adr/*" -o -path "*/decisions/*" -o -path "*/architecture/decisions/*" \) 2>/dev/null | head -30
-   ```
-   Store the list for reference during the interview. Infer topic from filename.
+## Status
 
-3. **Note project context**
-   - Glance at top-level structure (`ls -la`) to understand the codebase
-   - Do NOT read files unless directly relevant
+- **Draft**: has `[TODO: ...]` blocking questions or unconfirmed assumptions.
+- **Final**: neither. Aim for Final; write a Draft only when the user stops before the gaps are closed.
 
----
+A question blocks if its answer could change a requirement or the design: mark it `[TODO: ...]` where it applies. Otherwise list it under Deferred with why it can wait.
 
-## Phase 2: Classification
+## Requirements (EARS)
 
-Ask the user to identify the change type:
+Write each as `- **R1:** <requirement>`, numbered R1, R2, and so on, in one EARS pattern. Never renumber or reuse an ID; plans refer to them. Each must be checkable as true or false.
 
-> What type of change is this?
-> 1. **New feature** — Greenfield functionality
-> 2. **Feature modification** — Changing existing behavior
-> 3. **Refactor** — Structural change, behavior preserved
-> 4. **Migration** — Data, API, or dependency migration
-> 5. **Deprecation** — Removing or replacing functionality
-> 6. **Bug fix** — Complex bug requiring design
-> 7. **Integration** — Third-party system connection
-> 8. **Other** — Describe it
+| Pattern | Form | Example |
+| --- | --- | --- |
+| Always (ubiquitous) | `The <system> shall <response>.` | The API shall return JSON. |
+| Event | `When <trigger>, the <system> shall <response>.` | When the user submits the form, the system shall save a draft. |
+| State | `While <state>, the <system> shall <response>.` | While offline, the app shall queue writes. |
+| Unwanted | `If <condition>, then the <system> shall <response>.` | If the token is expired, then the API shall return 401. |
+| Optional | `Where <feature>, the <system> shall <response>.` | Where the deployment includes SSO, the login page shall hide the password field. |
+| Complex | `While <state>, when <trigger>, the <system> shall <response>.` | While offline, when the user saves, the app shall queue the write. |
 
-Store their answer to guide phase 3 questioning.
+Cover failure paths, not just the happy path. For every event that can fail, add at least one Unwanted requirement. Consider invalid input, empty or missing data, dependency failure or timeout, permissions, concurrency, and limits.
 
----
+## Cross-cutting concerns
 
-## Phase 3: Interview
+Check each of these and record only what applies, as requirements or under Notes: tests, logging, metrics and analytics, data migration, backward compatibility, security and privacy, performance, configuration and feature flags, rollout and rollback, documentation, tech debt.
 
-Conduct a conversational interview. Ask one or two questions at a time; let the user elaborate naturally.
+## Size
 
-### Core Questions (all change types)
+Aim for under 300 lines. Over 750, propose splitting into independent changes that can each ship alone. Never restate code, ADRs, or implementation steps.
 
-1. **The idea**: "What's the general idea? What problem does this solve or what capability does it add?"
+## Style
 
-2. **Interactions**: "How does this interact with the rest of the project? What existing systems, modules, or data does it touch?"
+- Concise and plain. No hedging, filler, or invented abbreviations.
+- Use the project's real names for modules, services, and data.
+- Describe behavior; include implementation only as constraints.
+- One idea per bullet.
 
-3. **Acceptance criteria**: "What would tell you this is done and working correctly? Any specific scenarios or edge cases?"
+## Template
 
-4. **Technical unknowns**: "Are there technical unknowns or areas where you're uncertain about the approach?"
+Omit empty sections.
 
-5. **ADR conflicts**: Surface any ADRs whose filenames suggest relevance:
-   > "I see these existing ADRs that might relate: [list names]. Do any of these apply? Should I read any of them?"
-   
-   - If user confirms relevance, read that specific ADR
-   - Ask: "Does this change conflict with or extend any existing architectural decisions?"
+```markdown
+# <Title>
 
-### Type-Specific Questions
+**Status:** Draft | Final
 
-**Feature modification:**
-- "What exists today? Describe the current behavior."
-- "What specifically is changing? What stays the same?"
+## Summary
+<2-4 sentences: the change and its purpose.>
 
-**Refactor:**
-- "What's the current structure you're refactoring?"
-- "What's the target structure?"
-- "How will you verify behavior is preserved?"
+## Context
+<Why now. The problem or opportunity.>
 
-**Migration:**
-- "What's the source state? What's the target state?"
-- "Is there a rollback plan if something goes wrong?"
-- "Any data integrity concerns?"
+## Current State
+<What exists today: structure for refactors, observed behavior for bugs.>
 
-**Deprecation:**
-- "What's being removed or replaced?"
-- "What's the migration path for existing consumers?"
-- "What's the timeline?"
+## Requirements
+- **R1:** <EARS requirement>
+- **R2:** If <failure>, then the <system> shall <response>.
 
-**Bug fix:**
-- "What's the observed behavior vs expected behavior?"
-- "What's your current hypothesis about the cause?"
+## Interactions
+<Modules, data, and APIs this touches.>
 
-**Integration:**
-- "What external system are you integrating with?"
-- "What's the API/protocol? Any authentication requirements?"
-- "How should failures be handled?"
+## Out of Scope
+<What a reader might assume is included but is not.>
 
-### Interview Conduct
+## Assumptions
+<Draft only. Once confirmed, move each into Requirements or Notes and delete it here.>
+- <Assumption the user has not confirmed>
 
-- Ask follow-up questions when answers are vague
-- Probe for edge cases the user may not have considered
-- Keep questions conversational, not interrogative
-- Summarize your understanding periodically to confirm accuracy
+## Deferred
+- <Question>: <why it can wait>
 
----
+## Related
+<Relevant ADRs or other in-progress specs.>
 
-## Phase 4: Synthesis
+## Potential ADRs
+- <Decision>: <why it should outlive this spec>
 
-After the interview is complete:
+## Notes
+<Design constraints, and cross-cutting concerns not covered above.>
+```
 
-1. **Review answers** — Identify the key points from each response
+## Process
 
-2. **Summarize where beneficial** — If the user was verbose, distill to essentials. If terse, expand slightly for clarity.
-
-3. **Mark incomplete areas** — Use placeholder text like `[TODO: expand]` or `[TODO: add criteria]` for sections that need human attention
-
-4. **Identify gaps** — Note any areas that remained unclear as open questions
-
-5. **Flag potential ADRs** — If a significant architectural decision emerged, note it as a candidate for a future ADR
-
-6. **Apply style guidelines** — See [STYLE-GUIDE.md](references/STYLE-GUIDE.md)
-
----
-
-## Phase 5: Output
-
-Generate the spec file:
-
-1. **Determine filename**
-   - Format: `YYYY-MM-DD-<slug>.md`
-   - Slug: lowercase, hyphenated, descriptive (e.g., `user-notification-preferences`)
-
-2. **Confirm with user**
-   > "I'll write this spec to `docs/specs/2026-07-02-user-notification-preferences.md`. Does that path and name work?"
-
-3. **Write the file** using the template structure from [TEMPLATE.md](references/TEMPLATE.md)
-
-4. **Create directory if needed**
-   ```bash
-   mkdir -p docs/specs
-   ```
-
-5. **Present summary** — After writing, show:
-   - Brief summary of what was captured
-   - Sections marked as needing expansion (`[TODO]` items)
-   - Flagged open questions or potential ADRs
-   - Remind user to review and edit the draft
-
----
-
-## Reference Files
-
-- [TEMPLATE.md](references/TEMPLATE.md) — Spec output structure
-- [STYLE-GUIDE.md](references/STYLE-GUIDE.md) — Token-efficient writing guidelines
+1. Gather inputs: the conversation, a `spec-interview` summary, notes, issues, or an existing draft. Read relevant ADRs, if any.
+2. Fill each applicable template section. If gaps remain, ask targeted questions, or suggest `spec-interview` when the gaps are large.
+3. Check failure paths, cross-cutting concerns, and size.
+4. List your assumptions and ask the user to confirm each. Only a clear yes counts. Mark Final only when every one is confirmed.
+5. Write the file. Report the status, any `[TODO]` items and unconfirmed assumptions, and Potential ADRs. If Final, offer to write the plan.
+6. If no plan is used, when the work is done: propose ADRs from Potential ADRs with the `adr` skill, then ask to delete the spec.

@@ -1,0 +1,378 @@
+#!/bin/bash
+#
+# check-plan: check the task dependencies in a plan. If there are no errors,
+# write the plan's ## Waves section: every task, grouped into waves that can
+# run in parallel. Waves depend only on After lines, not on progress.
+#
+# usage: check-plan <plan.md> [spec.md]
+#
+# Exits 1 on any error. The spec defaults to the plan's "Spec: [...](path)" link.
+
+# shellcheck disable=SC2016 # backticks in messages are literal
+set -f
+
+usage() {
+    printf 'usage: %s <plan.md> [spec.md]\n' "${0##*/}" >&2
+    exit 2
+}
+
+die() {
+    printf 'check-plan: %s\n' "$1" >&2
+    exit 2
+}
+
+case ${1:-} in -h | --help) usage ;; esac
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then usage; fi
+
+plan=$1
+spec=${2:-}
+[ -f "$plan" ] || die "no such file: $plan"
+if [ ! -r "$plan" ] || [ ! -w "$plan" ]; then die "cannot read and write: $plan"; fi
+plan_dir=$(cd "$(dirname "$plan")" && pwd -P)
+plan_abs=$plan_dir/$(basename "$plan")
+
+if [ -z "$spec" ]; then
+    link=$(sed -n 's/^Spec: *\[[^]]*\](\([^)]*\)).*/\1/p' "$plan" | head -1)
+    [ -n "$link" ] && spec=$plan_dir/$link
+fi
+spec_reqs=
+spec_abs=
+if [ -n "$spec" ]; then
+    if [ ! -f "$spec" ] || [ ! -r "$spec" ]; then die "cannot read spec: $spec"; fi
+    spec_abs=$(cd "$(dirname "$spec")" && pwd -P)/$(basename "$spec")
+    # requirement IDs defined at the start of a line: - **R1:**, **R2.**, R3:, ### R4:
+    spec_reqs=$(tr -d '\r' <"$spec" |
+        grep -oE '^[ \t]*([-*+][ \t]+)?(#+[ \t]+)?(\*\*)?R[0-9]+(\*\*)?[:.)]?(\*\*)?([ \t]|$)' |
+        grep -oE 'R[0-9]+' | sort -u | tr '\n' ' ')
+fi
+
+# code lookups run against the plan's repository, excluding the plan and spec
+root=$(git -C "$plan_dir" rev-parse --show-toplevel 2>/dev/null)
+excludes=()
+for f in "$plan_abs" "$spec_abs"; do
+    case $f in "$root"/*) excludes+=(":(exclude)${f#"$root"/}") ;; esac
+done
+
+# search tracked and untracked (but not ignored) code; markdown is skipped so
+# that names mentioned in plans, specs, and notes do not count as code
+grep_code() { # [flags...] -e <text> [-e <text>...]
+    git -C "$root" grep -q --untracked "$@" -- . ':(exclude)*.md' "${excludes[@]}" 2>/dev/null
+}
+
+# a path exists, or a name appears in the code; a dotted name like
+# `DraftStore.save` also matches when every part appears as a word in one file
+exists() {
+    local item=$1 part
+    local -a args
+    case $item in *[A-Za-z0-9]*) ;; *) return 1 ;; esac
+    case $item in
+    /*) [ -e "$item" ] && return 0 ;;
+    *) [ -e "$root/$item" ] && return 0 ;;
+    esac
+    case $item in */*) return 1 ;; esac
+    grep_code -F -e "$item" && return 0
+    case $item in *.*) ;; *) return 1 ;; esac
+    args=(--all-match -w -F)
+    local IFS=.
+    for part in $item; do
+        [ -n "$part" ] && args+=(-e "$part")
+    done
+    grep_code "${args[@]}"
+}
+
+read -r -d '' AWK_PROG <<'EOF'
+function err(m) { print "ERROR\t" m; nerr++ }
+function warn(m) { print "WARN\t" m }
+function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+function ticks(v,   out, s) {
+    out = ""
+    while (match(v, /`[^`]+`/)) {
+        s = substr(v, RSTART + 1, RLENGTH - 2)
+        out = (out == "") ? s : out SEP s
+        v = substr(v, RSTART + RLENGTH)
+    }
+    return out
+}
+function items(id, key, v) {
+    if (v != "none" && v !~ /`/) warn(id ": " key " has no items in backticks")
+    return ticks(v)
+}
+function visit(u,   j, a, i) {
+    color[u] = 1
+    for (j = 1; j <= na[u]; j++) {
+        a = dep[u, j]
+        if (!(a in color)) visit(a)
+        if (color[a] == 1) { err("dependency cycle between " u " and " a); continue }
+        anc[u, a] = 1
+        for (i = 1; i <= n; i++) if ((a SUBSEP ord[i]) in anc) anc[u, ord[i]] = 1
+    }
+    color[u] = 2
+}
+function before(x, y) { return ((y SUBSEP x) in anc) }
+
+BEGIN { SEP = "\034"; n = 0; intasks = 0; infence = 0; cur = "" }
+
+{ sub(/\r$/, "") }
+/^[ \t]*(```|~~~)/ { infence = !infence; next }
+infence { next }
+
+/^## / {
+    cur = ""
+    intasks = ($0 ~ /^## Tasks([^A-Za-z0-9]|$)/)
+    if ($0 ~ /^## Waves([^A-Za-z0-9]|$)/ && ++nwaves == 2) err("more than one ## Waves section")
+    next
+}
+!intasks { next }
+
+# a top-level bullet is a task line, and must parse as one
+/^[-*+][ \t]/ {
+    cur = ""
+    if ($0 !~ /^[-*+][ \t]+\[[ xX]\][ \t]+T[0-9]+\.[ \t]+[^ \t]/) {
+        err("malformed task line (expected \"- [ ] T1. Title\"): " $0)
+        next
+    }
+    match($0, /\[[ xX]\]/); mark = substr($0, RSTART + 1, 1)
+    t = substr($0, RSTART + RLENGTH); sub(/^[ \t]+/, "", t)
+    match(t, /^T[0-9]+/); id = substr(t, 1, RLENGTH)
+    if (id in pos) { err(id " is used by more than one task"); next }
+    n++; ord[n] = id; pos[id] = n
+    done[id] = (mark != " ")
+    sub(/^T[0-9]+\.[ \t]+/, "", t); title[id] = t
+    cur = id
+    next
+}
+
+/^[ \t]+[-*+][ \t]+\[[ xX]\][ \t]+T[0-9]+\./ { err("task line must not be indented: " $0); cur = ""; next }
+
+# fields are the shallowest bullets under a task; deeper bullets are ignored
+cur != "" && /^[ \t]+[-*+][ \t]+(\*\*)?[A-Za-z]+(\*\*)?:/ {
+    match($0, /^[ \t]+/); ind = RLENGTH
+    if (!(cur in findent)) findent[cur] = ind
+    if (ind > findent[cur]) next
+    line = $0; sub(/^[ \t]+[-*+][ \t]+/, "", line); sub(/^\*\*/, "", line)
+    key = line; sub(/:.*/, "", key); sub(/\*\*$/, "", key)
+    val = line; sub(/^[^:]*:/, "", val); val = trim(val); sub(/^\*\*[ \t]*/, "", val)
+    has[cur, key] = 1
+    if (key == "After") after_raw[cur] = val
+    else if (key == "Requirements") reqs_raw[cur] = val
+    else if (key == "Needs") needs[cur] = items(cur, key, val)
+    else if (key == "Provides") provs[cur] = items(cur, key, val)
+    else if (key == "Files") files[cur] = items(cur, key, val)
+}
+
+END {
+    if (n == 0) { err("no tasks found under ## Tasks"); exit }
+
+    # After lines
+    for (i = 1; i <= n; i++) {
+        id = ord[i]; na[id] = 0
+        if (!((id SUBSEP "After") in has)) { err(id ": missing After line"); continue }
+        v = after_raw[id]
+        if (v == "none") continue
+        if (v == "all") {
+            if (i != n) err(id ": only the last task may use After: all")
+            for (j = 1; j < i; j++) { na[id]++; dep[id, na[id]] = ord[j] }
+            continue
+        }
+        k = split(v, parts, /[ ,]+/)
+        for (j = 1; j <= k; j++) {
+            a = parts[j]
+            if (a == "") continue
+            if (a !~ /^T[0-9]+$/) { err(id ": After has " a ", expected task IDs, none, or all"); continue }
+            if (!(a in pos)) { err(id ": After lists " a ", which does not exist"); continue }
+            if (a == id) { err(id ": After lists itself"); continue }
+            if ((id SUBSEP a) in listed) { warn(id ": After lists " a " more than once"); continue }
+            listed[id, a] = 1
+            na[id]++; dep[id, na[id]] = a
+        }
+    }
+
+    # cycles, list order, and the transitive closure in anc
+    for (i = 1; i <= n; i++) if (!(ord[i] in color)) visit(ord[i])
+    for (i = 1; i <= n; i++) {
+        id = ord[i]
+        for (j = 1; j <= na[id]; j++) {
+            a = dep[id, j]
+            if (pos[a] > pos[id]) err(id " is listed before " a ", which is in its After line")
+        }
+    }
+    # later checks depend on a sound structure, so stop here until it is fixed
+    if (nerr) exit
+
+    # waves of all tasks, in list order
+    maxw = 0
+    for (i = 1; i <= n; i++) {
+        id = ord[i]
+        w = 1
+        for (j = 1; j <= na[id]; j++) {
+            a = dep[id, j]
+            if (wave[a] + 1 > w) w = wave[a] + 1
+        }
+        wave[id] = w
+        wl[w] = (wl[w] == "") ? id : wl[w] ", " id
+        if (w > maxw) maxw = w
+    }
+    for (w = 1; w <= maxw; w++) print "WAVE\t" w "\t" wl[w]
+
+    # close out
+    last = ord[n]
+    for (i = 1; i < n; i++)
+        if (title[ord[i]] ~ /^Close out/) err(ord[i] ": Close out must be the last task")
+    if (title[last] !~ /^Close out/) err("the last task must be Close out")
+    else for (i = 1; i < n; i++) if (!before(ord[i], last)) err(last ": Close out must come after " ord[i])
+
+    # fields
+    for (i = 1; i < n; i++) {
+        id = ord[i]
+        if (!((id SUBSEP "Files") in has)) warn(id ": missing Files line")
+        if (!((id SUBSEP "Verify") in has)) warn(id ": missing Verify line")
+    }
+
+    # provides
+    for (i = 1; i <= n; i++) {
+        id = ord[i]
+        k = split(provs[id], it, SEP)
+        for (j = 1; j <= k; j++) {
+            p = it[j]
+            if (p in prov_by) err("`" p "` is provided by both " prov_by[p] " and " id)
+            else prov_by[p] = id
+            if (done[id]) print "PROVIDED\t" id "\t" p
+        }
+    }
+
+    # needs
+    for (i = 1; i <= n; i++) {
+        id = ord[i]
+        k = split(needs[id], it, SEP)
+        for (j = 1; j <= k; j++) {
+            m = it[j]
+            if (!(m in prov_by)) { print "NEED\t" id "\t" m; continue }
+            p = prov_by[m]
+            if (p == id) err(id " needs `" m "`, which it provides itself")
+            else if (!before(p, id)) err(id " needs `" m "` from " p ", but " p " is not in its After line, directly or through other tasks")
+            reason[id, p] = 1
+        }
+    }
+
+    # files edited by more than one task
+    for (i = 1; i <= n; i++) {
+        id = ord[i]
+        k = split(files[id], it, SEP)
+        for (j = 1; j <= k; j++) {
+            f = it[j]
+            for (x = 1; x < i; x++) {
+                o = ord[x]
+                if (!((o SUBSEP f) in edits)) continue
+                reason[id, o] = 1
+                if (!before(o, id)) err(o " and " id " both edit `" f "`, but neither comes after the other")
+            }
+            edits[id, f] = 1
+        }
+    }
+
+    # After entries with no reason
+    for (i = 1; i < n; i++) {
+        id = ord[i]
+        for (j = 1; j <= na[id]; j++) {
+            a = dep[id, j]
+            if (!((id SUBSEP a) in reason))
+                warn(id ": After lists " a ", but " id " needs nothing " a " provides and shares no files with it")
+        }
+    }
+
+    # checked-off tasks
+    for (i = 1; i <= n; i++) {
+        id = ord[i]
+        if (!done[id]) continue
+        for (j = 1; j <= na[id]; j++)
+            if (!done[dep[id, j]]) warn(id " is checked off, but " dep[id, j] " in its After line is not")
+    }
+
+    # requirements
+    nspec = split(spec_reqs, sr, " ")
+    for (j = 1; j <= nspec; j++) inspec[sr[j]] = 1
+    for (i = 1; i <= n; i++) {
+        id = ord[i]
+        if (!(id in reqs_raw) || reqs_raw[id] == "none") continue
+        k = split(reqs_raw[id], parts, /[ ,]+/)
+        for (j = 1; j <= k; j++) {
+            r = parts[j]
+            if (r == "") continue
+            if (r !~ /^R[0-9]+$/) { err(id ": Requirements has " r ", expected IDs like R1"); continue }
+            if (nspec && !(r in inspec)) err(id " lists " r ", which is not in the spec")
+            covered[r] = 1
+        }
+    }
+    for (j = 1; j <= nspec; j++) if (!(sr[j] in covered)) err(sr[j] " is not covered by any task")
+
+    left = 0
+    for (i = 1; i <= n; i++) if (!done[ord[i]]) left++
+    print "SUMMARY\t" n " tasks, " left " unchecked"
+}
+EOF
+
+errors=0
+warnings=0
+summary=
+waves=
+if [ -n "$spec" ] && [ -z "$spec_reqs" ]; then
+    printf 'WARNING: no requirement IDs (like "- **R1:** ...") found in %s, so coverage was not checked\n' "$spec"
+    warnings=$((warnings + 1))
+fi
+while IFS=$'\t' read -r kind a b; do
+    case $kind in
+    ERROR)
+        printf 'ERROR: %s\n' "$a"
+        errors=$((errors + 1))
+        ;;
+    WARN)
+        printf 'WARNING: %s\n' "$a"
+        warnings=$((warnings + 1))
+        ;;
+    NEED)
+        if [ -z "$root" ]; then
+            printf 'WARNING: %s needs `%s`, which no task provides; not a git repository, so the code was not checked\n' "$a" "$b"
+            warnings=$((warnings + 1))
+        elif ! exists "$b"; then
+            printf 'ERROR: %s needs `%s`, which no task provides and was not found in the code\n' "$a" "$b"
+            errors=$((errors + 1))
+        fi
+        ;;
+    PROVIDED)
+        if [ -n "$root" ] && ! exists "$b"; then
+            printf 'WARNING: %s is checked off, but `%s`, which it provides, was not found in the code\n' "$a" "$b"
+            warnings=$((warnings + 1))
+        fi
+        ;;
+    WAVE) waves="$waves$a. $b"$'\n' ;;
+    SUMMARY) summary=$a ;;
+    esac
+done < <(awk -v spec_reqs="$spec_reqs" "$AWK_PROG" "$plan")
+
+if [ "$errors" -gt 0 ]; then
+    printf '%d error(s), %d warning(s)\n' "$errors" "$warnings"
+    exit 1
+fi
+
+# replace the ## Waves section, or add one before ## Tasks; headings inside
+# code fences are left alone, and line endings are normalized to LF
+section="## Waves
+Generated by check-plan; do not edit. Tasks in the same wave can run in parallel.
+Start a wave once every task in the waves before it is checked off.
+
+$waves"
+tmp=$(mktemp "${TMPDIR:-/tmp}/check-plan.XXXXXX") || exit 2
+if ! SECTION=$section awk '
+    function emit() { if (!written) { print ENVIRON["SECTION"]; written = 1 } }
+    { sub(/\r$/, "") }
+    /^[ \t]*(```|~~~)/ { infence = !infence }
+    !infence && /^## Waves([^A-Za-z0-9]|$)/ { emit(); skip = 1; next }
+    !infence && /^## / { skip = 0; if ($0 ~ /^## Tasks([^A-Za-z0-9]|$)/) emit() }
+    !skip { print }
+' "$plan" >"$tmp" || ! cat "$tmp" >"$plan"; then
+    rm -f "$tmp"
+    die "could not update $plan"
+fi
+rm -f "$tmp"
+
+printf 'OK: %s, %d warning(s)\n\n%s' "$summary" "$warnings" "$waves"

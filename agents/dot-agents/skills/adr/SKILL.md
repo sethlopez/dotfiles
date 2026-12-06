@@ -1,92 +1,65 @@
 ---
 name: adr
-description: Write standardized Architecture Decision Records (ADRs) in Nygard format (Title, Status, Context, Decision, Consequences). Use when a significant architectural, framework, protocol, or structural decision needs to be recorded, or when superseding an existing ADR.
+description: "Write or supersede an Architecture Decision Record (ADR): a permanent record of a lasting decision and why it was made. Use when the user asks for one. When a lasting decision is made (hard to reverse, or the code alone cannot explain why), offer one once per decision; not for small choices."
 ---
 
-# Writing ADRs
+# ADR
 
-Record architectural decisions in a single, standardized format so every ADR in the project reads the same way. This skill can draft an ADR either from context already established in conversation, or by interviewing the user for the missing pieces — use whichever the current situation calls for.
+An ADR records one decision so a future reader knows what was decided and why.
 
-## Principles
+## When
 
-- **One standard format**: every ADR uses the Nygard structure — Title, Status, Context, Decision, Consequences. See [TEMPLATE.md](references/TEMPLATE.md).
-- **Two statuses only**: `Accepted` or `Superseded`. There is no `Proposed`/draft status — an ADR gets written once the decision is actually made. See [TEMPLATE.md](references/TEMPLATE.md) for how superseding works.
-- **Adaptive input**: if the conversation already contains the context, decision, and reasoning, draft directly from it and confirm with the user before writing. If information is missing, ask targeted questions to fill the gaps. Don't run a full interview when it isn't needed.
-- **Token-efficient output**: concise, human-readable prose. No arrows replacing words, no unusual abbreviations beyond ones already common in the project (see [STYLE-GUIDE.md](references/STYLE-GUIDE.md)).
-- **Index-aware, not index-requiring**: if `docs/adr/README.md` (or similar index) exists, keep it up to date. Never create one — that's the user's call, not this skill's.
+Write an ADR for a decision that is hard to reverse, or where a future reader would ask "why is it like this?" and the code cannot tell them: architecture, frameworks, protocols, data models, major dependencies, conventions that span the project. Small or easily changed choices need none.
 
----
+If a spec or plan is in progress, add the decision to its Potential ADRs or Notes instead of offering now. Its close-out offers it later.
 
-## Phase 1: Discovery
+## Rules
 
-1. **Locate the ADR directory**
-   ```bash
-   ls -d docs/adr docs/decisions docs/architecture/decisions 2>/dev/null | head -1
-   ```
-   If none exists, ask the user where ADRs should live (don't assume `docs/adr/`).
+- **Self-contained.** Never link to, cite, or use IDs (like R1 or T2) from a spec, plan, or other temporary document. State the needed context in the ADR itself.
+- **Immutable.** After writing, only the Status line changes. A changed decision gets a new ADR that supersedes the old one.
+- **One decision per ADR.**
+- **Concise and factual.** Use the project's real names. No hedging or selling. Link to other ADRs or living docs instead of repeating them; details that change (config values, setup steps) belong in living docs. Links are relative to the ADR file.
 
-2. **Find the next number**
-   ```bash
-   ls docs/adr | grep -E '^[0-9]+' | sort -n | tail -5
-   ```
-   ADRs are numbered sequentially, four digits, zero-padded: `0001`, `0002`, etc. The next number is the highest existing number plus one.
+## Location
 
-3. **Check for an index**
-   ```bash
-   ls docs/adr/README.md 2>/dev/null
-   ```
-   Note whether one exists. If it does, it must be updated in Phase 5. If not, don't create one.
+Check for existing ADRs first. Otherwise use the first that applies:
 
-4. **Check for a status to supersede**
-   If this ADR replaces an earlier decision, identify which existing ADR it supersedes (ask the user if unclear, or infer from conversation).
+1. Where the user or project instructions say.
+2. An existing `docs/decisions/`, `docs/adr/`, or `docs/adrs/`.
+3. Default: `docs/decisions/`.
 
----
+If ADRs already exist, follow their file naming, numbering, and section layout; use the template below only for a new directory. Otherwise name files `NNNN-slug.md`: the highest existing number plus one (start at `0001`), zero-padded to four digits, with a lowercase, hyphenated slug. Never reuse or renumber.
 
-## Phase 2: Gather Context
+## Template
 
-Assess what's already known from the conversation:
+```markdown
+# ADR NNNN: <Title naming the decision>
 
-- **If the decision and reasoning were already discussed in this session**: summarize your understanding back to the user in a few sentences and confirm accuracy before drafting. Don't re-ask questions already answered in the conversation.
-- **If context is missing or this is a cold start**: ask only for what's missing, from this list:
-  1. **The problem**: "What problem or forces led to needing this decision?"
-  2. **The decision**: "What was decided, concretely?"
-  3. **Alternatives**: "What other options were considered, if any, and why weren't they chosen?" (optional — skip if there weren't real alternatives)
-  4. **Consequences**: "What trade-offs, risks, or follow-up work does this decision create?"
-  5. **Superseding**: "Does this replace an earlier ADR?"
+**Date:** <YYYY-MM-DD, the day this ADR is written>
+**Status:** Accepted
 
-Keep questions conversational and minimal — one or two at a time, not a form.
+## Context
+<The situation before the decision: the problem and forces at play. Neutral; do not argue for the choice.>
 
----
+## Decision
+<One sentence stating the choice, then any specifics.>
 
-## Phase 3: Draft
+## Alternatives Considered
+<Omit if there were no real alternatives.>
+- <Option>: <why it was not chosen>
 
-1. Apply the structure in [TEMPLATE.md](references/TEMPLATE.md).
-2. Apply the writing guidelines in [STYLE-GUIDE.md](references/STYLE-GUIDE.md).
-3. Cross-reference related ADRs or memory files (`docs/memory/`) where relevant, using relative links.
-4. If this ADR supersedes another, note that explicitly in this ADR's Status and Context.
+## Consequences
+<3-6 bullets: what follows, including trade-offs, new constraints, risks, and follow-up work. Include the negatives.>
+```
 
----
+## Status
 
-## Phase 4: Confirm
+- **Accepted**: in effect.
+- **Superseded by [ADR NNNN](NNNN-slug.md)**: the new ADR's Context links to the old one and says what changed.
 
-Before writing, show the user:
-- The proposed filename: `docs/adr/NNNN-slug.md` (slug: lowercase, hyphenated, descriptive)
-- A brief summary of Status, Decision, and Consequences
+## Process
 
-Confirm the filename and content are correct before writing.
-
----
-
-## Phase 5: Write and Update
-
-1. **Write the new ADR** to `docs/adr/NNNN-slug.md`.
-2. **If superseding an existing ADR**: edit that ADR's Status line to `Superseded by [ADR NNNN](NNNN-slug.md)`. Do not delete or rewrite its content otherwise — the historical record stays intact.
-3. **If `docs/adr/README.md` exists**: add an entry for the new ADR (number, title, status) and update the superseded ADR's entry if applicable.
-4. **Check `docs/memory/`** for topic files that reference the superseded decision or the area this ADR touches; update them in the same change if they'd otherwise go stale.
-
----
-
-## Reference Files
-
-- [TEMPLATE.md](references/TEMPLATE.md) — ADR structure and superseding mechanics
-- [STYLE-GUIDE.md](references/STYLE-GUIDE.md) — token-efficient writing guidelines
+1. Gather context from the conversation, the spec's Potential ADRs, or the plan's Notes. Draft from what is known, and ask only for what is missing. For a real choice, explain the problem, the options, and your recommendation before asking.
+2. Show the user the full path (and say if the directory is new), the Decision, the Consequences, and any Status change to an old ADR. Write only after a clear yes.
+3. If superseding, change only the old ADR's Status line.
+4. If the directory has an index (such as `README.md`), add or update the entries in its existing format. Never create one.
