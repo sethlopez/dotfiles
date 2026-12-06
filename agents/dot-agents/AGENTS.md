@@ -19,6 +19,10 @@ language to double-check your math.
 unrelated code or rename things nobody asked about.
 - **Read before editing.** Understand the surrounding code first, and match the
 conventions already there over any personal preference.
+- **Check for a handoff at the start of a task that continues earlier work.**
+Look where the project's instructions say, or else for `handoff*.md` files under
+`.local/work/` in the main worktree (`git worktree list`, first non-bare entry).
+Each one says how to use it.
 - **Write Conventional Commits.** Use `type(scope): summary`, imperative and under
 72 characters. Add an optional body when the change needs explaining.
 
