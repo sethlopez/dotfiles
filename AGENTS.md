@@ -17,6 +17,15 @@ links. A real directory in `$HOME` is expected; a real *file* where a link
 belongs is drift.
 - **To add a package:** Create a top-level directory and place a `dot-`
 prefixed entry inside it. Run `dot install` afterward.
+- **Agent files for each harness are built from `agents/src/agents/`.** Each
+agent directory holds a shared `prompt.md` and one file per harness, such as
+`pi.md` and `claude.md`, with that harness's frontmatter. `agents/src/build.sh`
+writes the files under `pi/dot-pi/agent/agents/` and
+`claude/dot-claude/agents/`, and deletes built files whose source is gone.
+`agents/src/check.sh` reports what a build would change and writes nothing.
+Edit the sources, never the built files. Each built file stores a hash of its
+content, and the build refuses to replace or delete a file edited by hand. When
+it refuses, move the edits into the sources, delete the file, and build again.
 - **This repository contains other scripts that are not `dot`.** `download.sh`
 is used to download these dotfiles from GitHub and bootstrap a new computer.
 `macos-setup.sh` is invoked by `dot macos-setup` and writes system-level
@@ -24,6 +33,8 @@ configurations.
 
 ## Running commands
 
+- **Run `agents/src/build.sh` before every `dot install`.** It may be run
+freely. Run `agents/src/check.sh` before committing; it must exit 0.
 - **The `dot` script manages the files.** Use `dot --help` to discover its
 commands. `dot doctor`, `dot install`, and any `dot` command with `--dry-run`
 may be run freely. Ask before running any other `dot` command.
