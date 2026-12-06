@@ -1,1 +1,1 @@
-../../../agents/dot-config/agents/AGENTS.md
+../../../agents/dot-agents/AGENTS.md
