@@ -1,3 +1,4 @@
 {
-  "workflowToolExposure": "deferred"
+  "workflowToolExposure": "deferred",
+  "fallbackSubagent": "none"
 }
