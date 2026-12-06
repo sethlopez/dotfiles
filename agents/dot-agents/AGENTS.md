@@ -23,6 +23,9 @@ conventions already there over any personal preference.
 Look where the project's instructions say, or else for `handoff*.md` files under
 `.local/work/` in the main worktree (`git worktree list`, first non-bare entry).
 Each one says how to use it.
+- **Keep `.local/` out of git.** Before writing under `.local/`, run
+`git check-ignore -q .local/`. If it exits 1, ask before adding `.local/` to the
+project's `.gitignore`.
 - **Write Conventional Commits.** Use `type(scope): summary`, imperative and under
 72 characters. Add an optional body when the change needs explaining.
 

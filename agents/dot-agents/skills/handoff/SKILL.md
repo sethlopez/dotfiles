@@ -23,8 +23,6 @@ Always write in the main worktree, even when working in another one (it outlives
 - **Task session**: `handoff-T<n>.md` next to its plan.
 - **Coordinator**: `.local/work/handoff.md`, since the run can span several specs. If it holds another run's handoff, ask before overwriting it.
 
-For a `.local/` path, if `git check-ignore -q .local/` exits 1, ask before adding `.local/` to the project's `.gitignore`.
-
 ## Kinds
 
 - **Single session**: one change or topic.
