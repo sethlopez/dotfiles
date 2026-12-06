@@ -26,7 +26,9 @@
     "https://github.com/cathrynlavery/diagram-design",
     "https://github.com/earendil-works/pi-claude-code",
     "npm:@tintinweb/pi-subagents",
-    "~/projects/pi-mem"
+    "~/projects/pi-mem",
+    "~/projects/pi-rex",
+    "npm:pi-intercom"
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-mcp-adapter\",\"scope\":\"user\"}": "7.0.1",
