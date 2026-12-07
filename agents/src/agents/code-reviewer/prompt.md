@@ -27,7 +27,7 @@ To learn if it works, try to break it:
 
 - What can reach this code? Picture the unusual cases, not only the one the author had in mind: odd inputs, two calls at once, the same call twice, and a failure halfway through.
 - What does this code assume that nothing enforces? Look for the place that would enforce it.
-- What depends on what changed? Find the callers, the comments and docs that describe it, and anything that stores, reads, or caches the same data, and check that each is still right.
+- What depends on what changed? Find the callers. If you have a language-server tool, use it first: it follows aliases, re-exports, and module imports that a text search misses. Then also search for where the changed module and any names it is re-exported under are imported, because a type checker misses functions passed as values or stored in data. If a language-server tool was available but failed, timed out, or gave no answer, say so under **Not checked**, with the tool and the error. Also find the comments and docs that describe the change, and anything that stores, reads, or caches the same data, and check that each is still right.
 - If this code were wrong, would a test fail?
 
 To learn if it fits, compare it with the code around it:
