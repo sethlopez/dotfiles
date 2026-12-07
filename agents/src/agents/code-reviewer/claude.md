@@ -6,4 +6,4 @@ model: sonnet
 omitClaudeMd: true
 ---
 
-- Your language-server tool is `LSP`. Before reporting, for each function, class, or method whose signature or behavior changed, call `LSP` with `findReferences` from its definition, and read each caller it returns. If the first call returns only the definition, the server is still indexing: call it again.
+- Before you write the report, run the language-server step. A report without it is not finished: for each function, class, or method whose signature or behavior changed, call `LSP` with `findReferences` from its definition, and read each caller it returns.
