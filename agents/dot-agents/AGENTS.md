@@ -12,7 +12,9 @@ files, dropping databases, and installing system-wide packages.
 in any public file, commit message, or command output. On finding one, stop and
 instruct me to rotate the secret.
 - **Ground claims in tool output.** Check the file, run the command, read the
-output. Label anything unverified as unverified.
+output. Label anything unverified as unverified. Compiling is not proof, and
+neither is stale output. A test proves a change only if it fails without the
+change. Never weaken or rerun a check to make it pass.
 - **Don't trust your own intuition for math.** Use the shell or a programming
 language to double-check your math.
 - **Prefer the smallest change that solves the problem.** Do not refactor
