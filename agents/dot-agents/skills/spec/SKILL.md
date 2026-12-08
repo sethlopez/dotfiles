@@ -1,6 +1,6 @@
 ---
 name: spec
-description: "Write or revise a spec: what a change does, why, and how to verify it. Use when the user asks for one. Before a change where a wrong assumption is costly (unclear requirements, multi-module or multi-session work, data or API changes, migrations, large refactors, bugs needing design), offer one once per change; not for small changes. To draw out requirements first, use `spec-interview`."
+description: "Write or revise a spec: what a change does, why, how it fits, and how to verify it. Use when the user asks for one. Before a change where a wrong assumption is costly (unclear requirements, multi-module or multi-session work, data or API changes, migrations, large refactors, bugs needing design), offer one once per change; not for small changes. Interviews the user when asked or when requirements are unclear."
 ---
 
 # Spec
@@ -13,7 +13,7 @@ A spec is temporary: it is deleted when the work is done, and the code, tests, a
 
 - Nothing permanent (code, docs, ADRs, commit messages) links to a spec.
 - Decisions that must outlive the work go under Potential ADRs.
-- The spec says what and why. How the work is split into tasks belongs in the plan (`plan` skill).
+- The spec says what, why, and, when there are structural choices, how the change fits the codebase. How the work is split into tasks belongs in the plan (`plan` skill).
 
 ## Location
 
@@ -49,15 +49,23 @@ Cover failure paths, not just the happy path. For every event that can fail, add
 
 Check each of these and record only what applies, as requirements or under Notes: tests, logging, metrics and analytics, data migration, backward compatibility, security and privacy, performance, configuration and feature flags, rollout and rollback, documentation, tech debt.
 
+## Design
+
+Include it when the change has real structural choices. Otherwise omit it.
+
+- Cover where the change fits (modules and boundaries), new or changed interfaces and data shapes, the options considered with their costs, the choice and why, and risks to test early.
+- Always weigh two options: the smallest change that fits the current design, and what you would build if this requirement had existed from the start. Present both with their costs and let the user choose. Default to the smallest change.
+- Requirements state what must hold; the Design records how. A structural goal that must hold, such as "`payments` does not import `ui`", is a requirement.
+
 ## Size
 
-Aim for under 300 lines. Over 750, propose splitting into independent changes that can each ship alone. Never restate code, ADRs, or implementation steps.
+Aim for under 500 lines. Over 1,000, propose splitting into independent changes that can each ship alone. Never restate code, ADRs, or implementation steps.
 
 ## Style
 
 - Concise and plain. No hedging, filler, or invented abbreviations.
 - Use the project's real names for modules, services, and data.
-- Describe behavior; include implementation only as constraints.
+- Requirements describe what must hold, not how; how goes in Design.
 - One idea per bullet.
 
 ## Template
@@ -85,6 +93,9 @@ Omit empty sections.
 ## Interactions
 <Modules, data, and APIs this touches.>
 
+## Design
+<Only with structural choices. Fit, interfaces and data shapes, options and costs, choice and why, early risks.>
+
 ## Out of Scope
 <What a reader might assume is included but is not.>
 
@@ -102,14 +113,15 @@ Omit empty sections.
 - <Decision>: <why it should outlive this spec>
 
 ## Notes
-<Design constraints, and cross-cutting concerns not covered above.>
+<Cross-cutting concerns and constraints not covered above.>
 ```
 
 ## Process
 
-1. Gather inputs: the conversation, a `spec-interview` summary, notes, issues, or an existing draft. Read relevant ADRs, if any.
-2. Fill each applicable template section. If gaps remain, ask targeted questions, or suggest `spec-interview` when the gaps are large.
-3. Check failure paths, cross-cutting concerns, and size.
-4. List your assumptions and ask the user to confirm each. Only a clear yes counts. Mark Final only when every one is confirmed.
-5. Write the file. Report the status, any `[TODO]` items and unconfirmed assumptions, and Potential ADRs. If Final, offer to write the plan.
-6. If no plan is used, when the work is done: propose ADRs from Potential ADRs with the `adr` skill, then ask to delete the spec.
+1. Gather inputs: the conversation, notes, issues, or an existing draft. Read relevant ADRs, if any.
+2. If the user asks for an interview, or the gaps are too large for a few targeted questions, read [references/interview.md](references/interview.md) and follow it. Otherwise ask targeted questions for the gaps.
+3. Fill each applicable template section.
+4. Check failure paths, cross-cutting concerns, and size.
+5. List your assumptions and ask the user to confirm each. Only a clear yes counts; if the reply is vague, re-list the unconfirmed ones and ask for a yes or a correction on each. Mark Final only when every one is confirmed.
+6. Write the file. Report the status, any `[TODO]` items and unconfirmed assumptions, and Potential ADRs. If Final, offer to write the plan.
+7. If no plan is used, when the work is done: propose ADRs from Potential ADRs with the `adr` skill, then ask to delete the spec.

@@ -9,7 +9,7 @@ A plan splits one change into ordered tasks; a spec, if any, says what the chang
 
 ## Inputs
 
-- **With a spec**: it must be Final. If it is a Draft, finish it first with `spec` or `spec-interview`. Every requirement must appear in at least one task's Requirements line.
+- **With a spec**: it must be Final. If it is a Draft, finish it first with `spec`. Every requirement must appear in at least one task's Requirements line. Follow its Design section, if any; the Approach summarizes it.
 - **Without a spec**: for clear changes. Write a Goal, and omit the Spec and Requirements lines.
 
 ## Location
