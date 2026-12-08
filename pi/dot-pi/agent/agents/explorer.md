@@ -2,7 +2,6 @@
 name: explorer
 description: "Finds where something is defined or used, how code fits together, what changed in git history, or how an installed tool works, with file and line evidence. Use when the search would take several steps. Give one specific question plus known names or paths. Not for code review or audits: it reads excerpts, not whole files."
 tools: read, bash, grep, find, ls
-model: claude-code/claude-haiku-5-5
 thinking: off
 prompt_mode: replace
 extensions: false
