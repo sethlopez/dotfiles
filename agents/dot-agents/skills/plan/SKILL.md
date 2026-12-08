@@ -23,7 +23,9 @@ Check for an existing plan first. With a spec, put the plan next to it as `plan.
 ## Writing tasks
 
 - **Test first.** Each task starts with a failing test, then the implementation that makes it pass. Each requirement gets a test, including `If ..., then ...` failure requirements. If no test applies (config, docs, deletions), write `Test: none - <reason>`.
-- **Ends clean.** Each task leaves the project building and passing its tests, and is revertible on its own when possible. It ends in a commit if the user or project allows the agent to commit; otherwise it ends in a state worth committing.
+- **Vertical slices.** For new behavior, each task delivers the thinnest behavior a user or caller can observe, through every layer it touches. If a slice is too big, cut down the behavior, not the layers. Its test exercises the behavior from the outside.
+- **One thing per task.** A task title that needs "and" is two tasks.
+- **Ends passing.** Each task leaves the project building and passing its tests, so the next task starts from a known-good state. If a change cannot be split without breaking the build, make it one task. It ends in a commit if the user or project allows the agent to commit; otherwise it ends in a state worth committing.
 - **Grounded.** Name the real files and commands, and make every Verify line concrete, so a fresh session can pick up any task.
 - **Close out last.** The final task is always the close-out task in the template.
 
@@ -32,7 +34,7 @@ Check for an existing plan first. With a spec, put the plan next to it as `plan.
 - **Stable IDs.** Tasks are T1, T2, ... and keep their ID forever. A new task gets the next unused ID, wherever it goes in the list.
 - **Needs and Provides.** List the concrete things each task uses and creates: files, functions, tables, endpoints, config keys. Needs includes things earlier tasks provide. Files lists only the files a task edits.
 - **After.** A task comes after every task that provides something it needs, and after any task that edits the same file. Nothing else creates a dependency.
-- **Order.** Groundwork first, then behavior, then cleanup. Schedule risky unknowns early.
+- **Order.** Shared groundwork first, limited to what several slices need. Then one slice at a time, then cleanup. Schedule risky unknowns early.
 
 Spell each item the same in every task. After writing or revising the file, run `<this skill's directory>/scripts/check-plan <path to plan.md>`. Fix every error and weigh every warning. On success it writes `## Waves`: every task grouped into waves that can run in parallel, a fixed schedule that changes only when dependencies do. Never edit Waves by hand.
 
