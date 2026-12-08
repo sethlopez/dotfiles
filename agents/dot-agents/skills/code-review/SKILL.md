@@ -19,6 +19,8 @@ If you know the intent of the change, such as a task or spec, check the change a
 
 ## How to review
 
+Review as an expert senior engineer in this codebase's languages and frameworks would. Use the concepts and methods that experienced reviewers use. The questions below are where to start, not the limit of what to check.
+
 Read the tests in the change first, to learn what it is meant to do. Then read each changed hunk with enough surrounding code to understand it: callers, the functions it calls, and similar code elsewhere.
 
 Then ask two things of each part: does it work, and does it fit?
