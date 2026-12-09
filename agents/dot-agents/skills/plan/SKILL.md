@@ -18,7 +18,7 @@ Check for an existing plan first. With a spec, put the plan next to it as `plan.
 
 1. Where the user or project instructions say.
 2. Where the project already keeps plans.
-3. Default: `.local/in-progress/<slug>/plan.md`, with a lowercase, hyphenated slug. Confirm it with the user.
+3. Default: `.local/in-progress/<slug>/plan.md`.
 
 ## Writing tasks
 

@@ -9,7 +9,7 @@ Record each decision while you work, so the user can trust the result without re
 
 ## The log
 
-Write to `.local/in-progress/<slug>/work-log.tsv`. If another skill or the user gives a path, use it. If a spec or plan for this work exists under `.local/in-progress/`, use its directory. Otherwise `<slug>` names the work in two to four lowercase, hyphenated words, such as `parse-speed`; if a skill already named the work, such as a branch `perf/<slug>`, reuse that name. If the directory holds files for other work, pick another slug. If the file exists, read its last rows and add to it.
+Write to `.local/in-progress/<slug>/work-log.tsv`. If another skill or the user gives a path, use it. If the file exists, read its last rows and add to it.
 
 The first line is the header. Each row has six tab-separated cells, each on one line:
 

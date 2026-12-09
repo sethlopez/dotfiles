@@ -32,7 +32,13 @@ is the clone. In a bare layout (`repo/.bare` with worktrees beside it in
 the directory by how long the file is kept:
   - `.local/in-progress/`: ongoing work. Each piece of work, such as a spec and
   its plan, gets a `<slug>/` directory for its files, handoffs, and work logs.
-  When the work ends, ask whether to delete its directory.
+  Before making one, list `.local/in-progress/` and use a directory that
+  matches the work; if unsure, ask. Name a new one, in order: the name the user
+  gives; the work's issue or ticket ID plus a few words, such as
+  `proj-123-parse-speed`; or two to four lowercase, hyphenated words. Confirm
+  the name with the user when they are present. Give later sessions the
+  directory's full path. When the work ends, ask whether to delete its
+  directory.
   - `.local/notes/`: files kept and edited over time, such as a backlog.
   - `.local/reference/`: files kept for later use that are not expected to
   change, such as fetched docs and research summaries.

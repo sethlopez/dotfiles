@@ -21,7 +21,7 @@ Check for an existing spec first. Otherwise use the first that applies:
 
 1. Where the user or project instructions say.
 2. Where the project already keeps specs.
-3. Default: `.local/in-progress/<slug>/spec.md`, with a lowercase, hyphenated slug. Confirm it with the user.
+3. Default: `.local/in-progress/<slug>/spec.md`.
 
 ## Status
 
