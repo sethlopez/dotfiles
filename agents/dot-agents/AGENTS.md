@@ -21,13 +21,27 @@ language to double-check your math.
 unrelated code or rename things nobody asked about.
 - **Read before editing.** Understand the surrounding code first, and match the
 conventions already there over any personal preference.
+- **Run git from a worktree.** If `git rev-parse --is-bare-repository` prints
+`true`, you are at a bare repository's root. `cd` into a worktree, or ask which
+one.
+- **Keep local files in `.local/` at the repository root.** They outlive
+worktrees, so every worktree shares one `.local/`. In a direct clone, the root
+is the clone. In a bare layout (`repo/.bare` with worktrees beside it in
+`repo/`), the root is `repo/`. Both are printed by
+`dirname "$(git rev-parse --path-format=absolute --git-common-dir)"`. Choose
+the directory by how long the file is kept:
+  - `.local/in-progress/`: ongoing work. Each piece of work, such as a spec and
+  its plan, gets a `<slug>/` directory for its files, handoffs, and work logs.
+  When the work ends, ask whether to delete its directory.
+  - `.local/notes/`: files kept and edited over time, such as a backlog.
+  - `.local/reference/`: files kept for later use that are not expected to
+  change, such as fetched docs and research summaries.
 - **Check for a handoff at the start of a task that continues earlier work.**
 Look where the project's instructions say, or else for `handoff*.md` files under
-`.local/work/` in the main worktree (`git worktree list`, first non-bare entry).
-Each one says how to use it.
-- **Keep `.local/` out of git.** Before writing under `.local/`, run
-`git check-ignore -q .local/`. If it exits 1, ask before adding `.local/` to the
-project's `.gitignore`.
+`.local/in-progress/`. Each one says how to use it.
+- **Keep `.local/` out of git.** Before writing under a `.local/` inside a
+worktree, run `git check-ignore -q .local/` there. If it exits 1, ask before
+adding `.local/` to the project's `.gitignore`.
 - **Write Conventional Commits.** Use `type(scope): summary`, imperative and under
 72 characters. Add an optional body when the change needs explaining.
 

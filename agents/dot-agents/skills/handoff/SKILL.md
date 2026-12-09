@@ -17,11 +17,11 @@ A handoff is a single-use snapshot of unfinished work, not a log.
 
 ## Location
 
-Always write in the main worktree, even when working in another one (it outlives task worktrees). The main worktree is the first path in `git worktree list`; if that entry is the bare repository, use the worktree with the trunk branch checked out. If a coordinator gives a path, use it. If the file exists, overwrite it.
+If a coordinator gives a path, use it. If the file exists, overwrite it.
 
-- **Single session**: where the user or project instructions say, else next to the spec and plan being worked on, else `.local/work/<slug>/handoff.md`.
+- **Single session**: where the user or project instructions say, else next to the spec and plan being worked on, else `.local/in-progress/<slug>/handoff.md`.
 - **Task session**: `handoff-T<n>.md` next to its plan.
-- **Coordinator**: `.local/work/handoff.md`, since the run can span several specs. If it holds another run's handoff, ask before overwriting it.
+- **Coordinator**: `.local/in-progress/handoff.md`, since the run can span several pieces of work. If it holds another run's handoff, ask before overwriting it.
 
 ## Kinds
 

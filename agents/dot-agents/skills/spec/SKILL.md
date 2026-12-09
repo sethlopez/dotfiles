@@ -21,7 +21,7 @@ Check for an existing spec first. Otherwise use the first that applies:
 
 1. Where the user or project instructions say.
 2. Where the project already keeps specs.
-3. Default: `.local/work/<slug>/spec.md` in the main worktree, with a lowercase, hyphenated slug. Confirm it with the user. The main worktree is the first path in `git worktree list`; if that entry is the bare repository, use the worktree with the trunk branch checked out.
+3. Default: `.local/in-progress/<slug>/spec.md`, with a lowercase, hyphenated slug. Confirm it with the user.
 
 ## Status
 
@@ -124,4 +124,4 @@ Omit empty sections.
 4. Check failure paths, cross-cutting concerns, and size.
 5. List your assumptions and ask the user to confirm each. Only a clear yes counts; if the reply is vague, re-list the unconfirmed ones and ask for a yes or a correction on each. Mark Final only when every one is confirmed.
 6. Write the file. Report the status, any `[TODO]` items and unconfirmed assumptions, and Potential ADRs. If Final, offer to write the plan.
-7. If no plan is used, when the work is done: propose ADRs from Potential ADRs with the `adr` skill, then ask to delete the spec.
+7. If no plan is used, when the work is done: propose ADRs from Potential ADRs with the `adr` skill, then ask to delete this work's `.local/in-progress/<slug>/` directory. If the spec lives elsewhere, ask to delete only the spec.

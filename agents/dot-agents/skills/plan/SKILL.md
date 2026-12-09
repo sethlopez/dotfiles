@@ -18,7 +18,7 @@ Check for an existing plan first. With a spec, put the plan next to it as `plan.
 
 1. Where the user or project instructions say.
 2. Where the project already keeps plans.
-3. Default: `.local/work/<slug>/plan.md` in the main worktree, with a lowercase, hyphenated slug. Confirm it with the user. The main worktree is the first path in `git worktree list`; if that entry is the bare repository, use the worktree with the trunk branch checked out.
+3. Default: `.local/in-progress/<slug>/plan.md`, with a lowercase, hyphenated slug. Confirm it with the user.
 
 ## Writing tasks
 
@@ -75,7 +75,7 @@ For each task: write the failing Test, make it pass, and leave the build and tes
   - After: all
   - Verify every requirement (or the Goal) holds. Report any gap to the user.
   - Propose ADRs from the spec's Potential ADRs (if any) and the Notes section. Write approved ones with the `adr` skill. ADRs never reference the spec or plan.
-  - Ask the user, then delete the spec, the plan, and their directory if empty.
+  - Ask the user, then delete this work's `.local/in-progress/<slug>/` directory. If the spec and plan live elsewhere, delete only those two files.
 
 ## Notes
 <Discoveries, deviations, and decisions made during implementation. Mark ADR candidates.>
