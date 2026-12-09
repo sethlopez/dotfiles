@@ -18,7 +18,7 @@ Check for an existing plan first. With a spec, put the plan next to it as `plan.
 
 1. Where the user or project instructions say.
 2. Where the project already keeps plans.
-3. Default: `.local/work/<slug>/plan.md`, with a lowercase, hyphenated slug. Confirm it with the user.
+3. Default: `.local/work/<slug>/plan.md` in the main worktree, with a lowercase, hyphenated slug. Confirm it with the user. The main worktree is the first path in `git worktree list`; if that entry is the bare repository, use the worktree with the trunk branch checked out.
 
 ## Writing tasks
 
