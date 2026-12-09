@@ -1,6 +1,7 @@
 ---
 name: preflight
-description: "Check that a release is ready to tag or hand off for production deployment: review everything since the last release, fix safe mechanical problems with one commit each, report the rest as pass or fail with evidence, and write a note for the deployer. Use before cutting a release or deploying. Not for checking a branch before merge; use code-review."
+description: "Check that a release is ready to tag or hand off for production deployment: review everything since the last release, fix safe mechanical problems with one commit each, report the rest as pass or fail with evidence, and write a note for the deployer. Use only when the user calls it. Not for checking a branch before merge; use code-review."
+disable-model-invocation: true
 ---
 
 # Preflight
