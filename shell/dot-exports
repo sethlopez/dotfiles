@@ -51,3 +51,8 @@ else
     export EDITOR=vim
     export VISUAL=vim
 fi
+
+#-- pi -------------------------------------------------------------------------
+
+# share one `claude auth status` among pi-claude-code's parallel startup checks
+export PI_CLAUDE_CODE_COMMAND="$HOME/.pi/agent/scripts/claude-cached"

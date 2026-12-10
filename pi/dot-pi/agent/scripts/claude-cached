@@ -1,0 +1,69 @@
+#!/bin/sh
+# Claude Code launcher for pi-claude-code (PI_CLAUDE_CODE_COMMAND).
+#
+# pi-claude-code runs `claude auth status` several times in parallel on every
+# pi start, and pi waits for all of them. This launcher runs it once, shares
+# the result with the parallel callers, and reuses a logged-in result for
+# CLAUDE_AUTH_CACHE_TTL seconds (default 600). Failed or logged-out results are
+# never cached. Every other command goes straight to `claude`.
+
+claude=$(command -v claude) || {
+	echo "claude-cached: claude not found on PATH" >&2
+	exit 127
+}
+
+if [ "$#" -ne 2 ] || [ "$1" != auth ] || [ "$2" != status ]; then
+	exec "$claude" "$@"
+fi
+
+ttl=${CLAUDE_AUTH_CACHE_TTL:-600}
+dir=${XDG_CACHE_HOME:-$HOME/.cache}/pi
+# One cache per Claude config directory, because each can hold a different login.
+key=$(printf '%s' "${CLAUDE_CONFIG_DIR:-default}" | cksum | cut -d" " -f1)
+cache=$dir/claude-auth-status-$key.json
+lock=$dir/claude-auth-status-$key.lock
+umask 077
+mkdir -p "$dir"
+
+fresh() {
+	[ -s "$cache" ] || return 1
+	age=$(($(date +%s) - $(stat -f %m "$cache")))
+	[ "$age" -ge 0 ] && [ "$age" -lt "$ttl" ]
+}
+
+if fresh; then
+	cat "$cache"
+	exit 0
+fi
+
+# A lock left by a killed caller expires after 30 s.
+if [ -d "$lock" ] && [ $(($(date +%s) - $(stat -f %m "$lock"))) -gt 30 ]; then
+	rmdir "$lock" 2>/dev/null
+fi
+
+if mkdir "$lock" 2>/dev/null; then
+	trap 'rmdir "$lock" 2>/dev/null' EXIT INT TERM
+	tmp=$cache.$$
+	"$claude" auth status >"$tmp"
+	code=$?
+	if [ "$code" -eq 0 ] && grep -q '"loggedIn": *true' "$tmp"; then
+		mv -f "$tmp" "$cache"
+		cat "$cache"
+	else
+		cat "$tmp"
+		rm -f "$tmp"
+	fi
+	exit "$code"
+fi
+
+# Another caller is running the check: wait up to 20 s for its result.
+i=0
+while [ -d "$lock" ] && [ "$i" -lt 2000 ]; do
+	sleep 0.01
+	i=$((i + 1))
+done
+if fresh; then
+	cat "$cache"
+	exit 0
+fi
+exec "$claude" auth status
