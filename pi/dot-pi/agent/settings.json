@@ -25,7 +25,10 @@
     "npm:pi-agent-browser-native",
     "https://github.com/cathrynlavery/diagram-design",
     "https://github.com/earendil-works/pi-claude-code",
-    "npm:@tintinweb/pi-subagents",
+    {
+      "source": "npm:@tintinweb/pi-subagents",
+      "extensions": []
+    },
     "~/projects/pi-mem",
     "~/projects/pi-rex",
     "npm:pi-intercom"
@@ -39,7 +42,8 @@
   "extensions": [
     "-extensions/handoff.ts",
     "-extensions/plan-mode/index.ts",
-    "+builtin:mcp"
+    "+builtin:mcp",
+    "~/.pi/agent/npm/node_modules/@tintinweb/pi-subagents/dist/index.js"
   ],
   "modelThinkingLevels": {
     "anthropic/claude-opus-5-5": "medium",
