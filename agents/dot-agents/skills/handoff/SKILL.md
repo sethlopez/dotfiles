@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: "Write a handoff: a temporary note that lets a new session pick up unfinished work. Use only when the user or a coordinating agent asks. Not for resuming; the handoff says how."
+description: "Write a handoff: a temporary note that lets a new session pick up unfinished work. Use only when the user or a lead session asks. Not for resuming; the handoff says how."
 ---
 
 # Handoff
@@ -17,17 +17,17 @@ A handoff is a single-use snapshot of unfinished work, not a log.
 
 ## Location
 
-If a coordinator gives a path, use it. If the file exists, overwrite it.
+If a lead gives a path, use it. If the file exists, overwrite it.
 
 - **Single session**: where the user or project instructions say, else next to the spec and plan being worked on, else `.local/in-progress/<slug>/handoff.md`.
-- **Task session**: `handoff-T<n>.md` next to its plan.
-- **Coordinator**: `.local/in-progress/handoff.md`, since the run can span several pieces of work. If it holds another run's handoff, ask before overwriting it.
+- **Task session**: `T<n>-handoff.md` in the task directory the lead named, else next to its plan.
+- **Lead**: `handoff.md` in the run directory, next to its `status.md`.
 
 ## Kinds
 
 - **Single session**: one change or topic.
 - **Task session**: one plan task, often in its own worktree. Give the task's worktree path and branch, and what remains of the task. Never edit the plan.
-- **Coordinator**: a session running task sessions, possibly across several specs. Fill in Sessions. When starting a task session, give it the absolute path for its handoff and tell it: "If you stop before finishing, write a handoff there with the `handoff` skill." On resume, treat every "running" status as unknown: check `git worktree list` and each branch's latest commit, and ask the user before restarting a session that may still be live. Never delete task handoffs; give each one's path to the session that resumes that task.
+- **Lead**: a session running task sessions, possibly across several repositories. Bring `status.md` up to date and point to it; do not copy it. Never delete task handoffs; they belong to the sessions that resume those tasks.
 
 ## Template
 
@@ -36,16 +36,13 @@ Omit empty sections. Always keep the Resume line: the reader never loads this sk
 ```markdown
 # Handoff: <topic>
 
-Resume (for: <single session | task T<n> of <plan path>, in <worktree> | coordinator of <what the run covers>>): if this is not you, leave this file. Otherwise check State against the repository first. If it differs, trust the repository and tell the user before acting. Then delete this file and continue from Next. If you stop before finishing, write a new handoff with the `handoff` skill.
+Resume (for: <single session | task T<n> of <plan path>, in <worktree> | lead of run <slug>, with the `lead` skill>): if this is not you, leave this file. Otherwise check State against the repository first. If it differs, trust the repository and tell the user before acting. Then delete this file and continue from Next. If you stop before finishing, write a new handoff with the `handoff` skill.
 
 ## Next
 <The single next action, concrete enough to start without other context.>
 
 ## State
 - <Fact, with the command that shows it: branch, uncommitted changes, what passes or fails.>
-
-## Sessions
-<Coordinator only. One line per session: plan, task, worktree, branch, merge target, handoff path, how it was started, and status (running, stopped with a handoff, done but not merged, merged).>
 
 ## Context
 - <Decisions, only if there is no plan you can edit, and why.>
@@ -56,11 +53,11 @@ Resume (for: <single session | task T<n> of <plan path>, in <worktree> | coordin
 - <What is waiting on the user.>
 
 ## Pointers
-- <Spec, plan, and key files, with paths.>
+- <Spec, plan, and key files, with paths. Lead: `status.md`.>
 ```
 
 ## Process
 
 1. Run `git status` and the tests or build.
 2. Unless you are a task session, check off finished tasks in the plan and record decisions in its Notes.
-3. Write the handoff, and tell the user or the coordinator its path.
+3. Write the handoff, and tell the user or the lead its path.

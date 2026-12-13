@@ -43,7 +43,7 @@ the directory by how long the file is kept:
   - `.local/reference/`: files kept for later use that are not expected to
   change, such as fetched docs and research summaries.
 - **Check for a handoff at the start of a task that continues earlier work.**
-Look where the project's instructions say, or else for `handoff*.md` files under
+Look where the project's instructions say, or else for `*handoff*.md` files under
 `.local/in-progress/`. Each one says how to use it.
 - **Keep `.local/` out of git.** Before writing under a `.local/` inside a
 worktree, run `git check-ignore -q .local/` there. If it exits 1, add `.local/`
