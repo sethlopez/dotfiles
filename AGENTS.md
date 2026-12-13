@@ -56,4 +56,8 @@ package, `dot doctor` confirming the link is the only verification available.
 
 - **Verify before committing.** Run the test suite for `dot` changes, then
 `dot install` and `dot doctor`, then commit.
+- **This repository may name private conventions.** It defines `.local/` and
+`AGENTS.local.md` and installs files into the home directory, so naming them,
+`$HOME`-relative paths, and my username is expected here. Absolute paths into
+my home directory still do not belong in tracked files; write `$HOME` or `~`.
 

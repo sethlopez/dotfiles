@@ -8,8 +8,8 @@ General instructions for agents.
 wrong thing.
 - **Ask before taking destructive actions.** Including deleting unrecoverable
 files, dropping databases, and installing system-wide packages.
-- **Never expose secrets.** No tokens, keys, credentials, or private URLs or paths
-in any public file, commit message, or command output. On finding one, stop and
+- **Never expose secrets.** No tokens, keys, credentials, or private URLs in
+any public file, commit message, or command output. On finding one, stop and
 instruct me to rotate the secret.
 - **Ground claims in tool output.** Check the file, run the command, read the
 output. Label anything unverified as unverified. Compiling is not proof, and
@@ -46,8 +46,22 @@ the directory by how long the file is kept:
 Look where the project's instructions say, or else for `handoff*.md` files under
 `.local/in-progress/`. Each one says how to use it.
 - **Keep `.local/` out of git.** Before writing under a `.local/` inside a
-worktree, run `git check-ignore -q .local/` there. If it exits 1, ask before
-adding `.local/` to the project's `.gitignore`.
+worktree, run `git check-ignore -q .local/` there. If it exits 1, add `.local/`
+to `$(git rev-parse --git-common-dir)/info/exclude`, never to a tracked
+`.gitignore`.
+- **Keep private paths out of anything tracked or public.** Anything git
+ignores, including through the global ignore file, is private. Tracked files,
+commit messages, pull requests, and issues never name:
+  - an absolute path on my machine, my home directory, or my username;
+  - `.local/`, `AGENTS.local.md`, or any other ignored file or directory;
+  - a folder outside the repository, such as a sibling repository or a
+  private data folder.
+
+  Use paths relative to the repository root. Describe an outside location
+  generically, for example "the app's data folder". Put private locations in
+  `AGENTS.local.md`. Before each commit, search the staged diff for my home
+  path, my username, and `.local`. Pasted tool output, logs, and generated
+  files often carry absolute paths, so check those too.
 - **Write Conventional Commits.** Use `type(scope): summary`, imperative and under
 72 characters. Add an optional body when the change needs explaining.
 
