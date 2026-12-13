@@ -43,37 +43,21 @@ A child that writes gets its own worktree and branch, as the `git` skill describ
 
 ## Brief
 
-Write the brief with no blanks and every path absolute, then send the child its path. Include:
+The child never sees this skill. The brief and the first message are all it knows. Copy `<this skill's directory>/templates/brief.md` to `<task dir>/T<n>-brief.md` with `cp`, then replace each `{{...}}` with absolute paths and exact values. Change nothing else: every other line is a rule the child needs. `<...>` marks what the child fills in; leave it. Before starting the child, `grep -n '{{' <brief>` must print nothing.
 
-- The goal and why it matters, then the task: plan path and task ID, or the full task text.
-- Repository, worktree, branch, base commit, and target branch.
-- Decisions made, and what not to touch, including the plan: only you edit it.
-- The checks that must pass before it reports, and the report path and format (below).
-- "Put scratch files in your task directory or a temporary directory, and delete them before you report. Leave nothing untracked in the worktree."
-- "Send me only questions, blockers, stops, and done. Ask me, never the user. If the user instructs you in your session, tell me what it changes."
-- "If you must stop before finishing, commit finished work on your branch, write a handoff to `<task dir>/T<n>-handoff.md` with the `handoff` skill, and tell me."
+Then start the child with this first message, filled in:
+
+```text
+You are T<n> in run <slug>, led by another agent session, <your session name or ID>. Read <brief path> and follow it; it is your whole task. Send messages only to <your session name or ID>, in the formats the brief gives.
+```
+
+A read-only child, such as one answering a question, needs no brief file. Send it the question, the paths to look at, "do not change any files", and the answer's length and format.
 
 ## Messages
 
-A child sends one of four kinds, each starting with its task ID:
+A child sends the four kinds the brief lists: question, blocked, stopped, and done. On `done`, read the report file, not the child's transcript; the file survives a lost message.
 
-- `T3 question: <one question, with the options it sees>`
-- `T3 blocked: <what failed, and what it tried>`
-- `T3 stopped: <handoff path>`
-- `T3 done: <report path>`
-
-Answer from the spec, plan, or earlier decisions. Otherwise ask the user, batching children's questions with their context. Send the answer back and record it in the plan's Notes or the brief.
-
-The report file survives a lost message. Keep it under 30 lines:
-
-```markdown
-# T3 report
-Status: done | blocked | partial
-Branch: agent/<slug> at <commit>
-Checks: <command> -> <result>, one per line
-Deviations: <what differs from the brief, and why>
-Open questions: <none, or a list>
-```
+Answer a question from the spec, plan, or earlier decisions. Otherwise ask the user, batching children's questions with their context. Send the answer back and record it in the plan's Notes or the brief.
 
 ## Track
 
@@ -86,7 +70,7 @@ Keep `<run dir>/status.md`. Update it on every change.
 
 A report is a claim. Before merging:
 
-1. Have a fresh read-only child verify it: rerun the checks in the child's worktree, read the full diff against the brief and the repository's rules, and use the `code-review` skill for a large or risky change. Ask for a verdict and its findings only.
+1. Have a fresh read-only child verify it: rerun the checks in the child's worktree, read the full diff against the brief and the repository's rules, confirm a new test fails without the change, and use the `code-review` skill for a large or risky change. Ask for a verdict and its findings only. The verifier may delete files its own checks created, such as cache output, and nothing else.
 2. Send problems back to the child that did the work. If a task fails twice, ask the user.
 3. Merge as the `git` skill describes. Have a child run the checks on the target branch, and check off the task in the plan.
 4. Clean up the task at once, as in Clean up below.
@@ -99,7 +83,7 @@ Start a wave only when its dependencies are merged. Across repositories, merge t
 Leave every repository as you found it, plus the merged work.
 
 - **After each merge:** close the task's child. Remove its worktree with `git worktree remove <path>`, without `--force`. If it refuses, the worktree holds changes: ask the child or the user, never discard them. Delete the branch as the `git` skill describes.
-- **At the end of the run,** in each repository: run `git worktree prune` and `git worktree list`, and `git status --short` in each remaining worktree. Remove each path under `Created` in `status.md`. Then delete the run's task directories, and ask before deleting the run directory.
+- **At the end of the run,** in each repository: run `git worktree prune` and `git worktree list`, and `git status --short` in each remaining worktree. Remove each path under `Created` in `status.md`. Then delete the run's task directories, and ask before deleting the run directory. Remove any directory the run created that is now empty, such as `.local/in-progress/`, with `rmdir`.
 - **Stale `.local/` files:** list every file under `.local/` in each repository the run touched. Report each directory under `in-progress/` with no recent change, and each note or reference that mentions what the run changed, since it may now be wrong. Ask before deleting or editing any of them. Delete nothing the run did not create without a clear yes.
 
 ## Stopping and resuming
